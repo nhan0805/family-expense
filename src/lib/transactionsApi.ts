@@ -231,6 +231,7 @@ export async function fetchDashboardTransactions(
 
 export type DashboardAggregateGroup = {
   id: string | null;
+  code?: string | null;
   name: string;
   name_en?: string | null;
   value: number | string;

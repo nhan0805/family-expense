@@ -42,13 +42,14 @@ import { buildLocalBudgetSummary, formatBudgetInput, type BudgetSummary } from '
 import { fetchBudgetSummary } from '../lib/budgetsApi';
 import { buildLocalAssetSummary, expectedSavingsInterest, expectedSavingsInterestToDate, summarizeGoldHoldings, type AssetSummary } from '../lib/assets';
 import { fetchAssetSummary } from '../lib/assetsApi';
-import { formatCompactVnd, formatVnd, getCatalogDisplayName, type CatalogItem, type CatalogLanguage, type Transaction } from '../lib/domain';
+import { formatCompactVnd, formatVnd, getCatalogDisplayName, normalizeText, type CatalogItem, type CatalogLanguage, type Transaction } from '../lib/domain';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { reportClientError } from '../lib/telemetry';
 import {
   fetchDashboardAggregates,
   fetchTransactionYears,
   REMOTE_DASHBOARD_REFRESH_INTERVAL_MS,
+  type DashboardAggregate,
 } from '../lib/transactionsApi';
 
 type DashboardMode = 'month' | '6m' | '12m' | 'year' | 'custom';
@@ -237,7 +238,47 @@ const expenseValue = (transaction: Transaction) => {
 };
 
 const sumIncome = (transactions: Transaction[]) => transactions.reduce((total, item) => total + incomeValue(item), 0);
-const sumExpense = (transactions: Transaction[]) => transactions.reduce((total, item) => total + (isExpense(item.transactionType) ? item.amount : 0), 0);
+
+const investmentPurposeName = normalizeText('Đầu tư');
+const investmentPurposeNameEn = normalizeText('Investments');
+
+const isInvestmentPurpose = (item: CatalogItem) =>
+  normalizeText(item.name) === investmentPurposeName || normalizeText(item.nameEn || '') === investmentPurposeNameEn;
+
+const investmentPurposeIds = (purposes: CatalogItem[]) =>
+  new Set(purposes.filter(isInvestmentPurpose).map((purpose) => purpose.id));
+
+const isInvestmentPurposeGroup = (
+  group: { id: string | null; code?: string | null; name: string; name_en?: string | null },
+  purposeIds: Set<string>,
+) =>
+  group.code === 'purpose-8'
+  || (group.id ? purposeIds.has(group.id) : false)
+  || normalizeText(group.name) === investmentPurposeName
+  || normalizeText(group.name_en || '') === investmentPurposeNameEn;
+
+const filterNonInvestmentExpenseTransactions = (transactions: Transaction[], purposeIds: Set<string>) =>
+  transactions.filter((transaction) => !isExpense(transaction.transactionType) || !purposeIds.has(transaction.purposeId));
+
+export const sumNonInvestmentExpenses = (transactions: Transaction[], purposes: CatalogItem[]) => {
+  const investmentIds = investmentPurposeIds(purposes);
+  return transactions.reduce(
+    (total, transaction) => total + (isExpense(transaction.transactionType) && !investmentIds.has(transaction.purposeId) ? transaction.amount : 0),
+    0,
+  );
+};
+
+export const getNonInvestmentAggregateExpense = (
+  aggregate: Pick<DashboardAggregate, 'totalExpense' | 'byPurpose'>,
+  purposes: CatalogItem[],
+) => {
+  const investmentIds = investmentPurposeIds(purposes);
+  const investmentExpense = aggregate.byPurpose.reduce(
+    (total, group) => total + (isInvestmentPurposeGroup(group, investmentIds) ? Number(group.value) : 0),
+    0,
+  );
+  return Math.max(0, Number(aggregate.totalExpense) - investmentExpense);
+};
 
 const transactionInRange = (transaction: Transaction, range: DateRange) =>
   Boolean(range.from && range.to && transaction.transactionDate >= range.from && transaction.transactionDate <= range.to);
@@ -476,10 +517,13 @@ export function Dashboard() {
   const selectedAggregate = dashboardQuery.data?.selected;
   const comparisonAggregate = dashboardQuery.data?.comparison;
   const chartAggregate = dashboardQuery.data?.chart;
+  const investmentIds = useMemo(() => investmentPurposeIds(purposes), [purposes]);
+  const selectedExpenseChartTransactions = filterNonInvestmentExpenseTransactions(selectedTransactions, investmentIds);
+  const comparisonExpenseChartTransactions = filterNonInvestmentExpenseTransactions(comparisonTransactions, investmentIds);
   const monthlyAggregates = useMemo(() => {
     const byMonth = new Map<string, { expense: number; income: number }>();
     const categoryByMonth = new Map<string, Map<string, number>>();
-    sourceTransactions.forEach((transaction) => {
+    filterNonInvestmentExpenseTransactions(sourceTransactions, investmentIds).forEach((transaction) => {
       const monthKey = transaction.transactionDate.slice(0, 7);
       const month = byMonth.get(monthKey) || { expense: 0, income: 0 };
       if (isExpense(transaction.transactionType)) month.expense += transaction.amount;
@@ -492,19 +536,23 @@ export function Dashboard() {
       }
     });
     return { byMonth, categoryByMonth };
-  }, [sourceTransactions]);
-  const selectedExpense = isSupabaseConfigured && selectedAggregate ? Number(selectedAggregate.totalExpense) : sumExpense(selectedTransactions);
+  }, [investmentIds, sourceTransactions]);
+  const selectedExpense = isSupabaseConfigured && selectedAggregate
+    ? getNonInvestmentAggregateExpense(selectedAggregate, purposes)
+    : sumNonInvestmentExpenses(selectedTransactions, purposes);
   const selectedIncome = isSupabaseConfigured && selectedAggregate ? Number(selectedAggregate.totalIncome) : sumIncome(selectedTransactions);
-  const comparisonExpense = isSupabaseConfigured && comparisonAggregate ? Number(comparisonAggregate.totalExpense) : sumExpense(comparisonTransactions);
+  const comparisonExpense = isSupabaseConfigured && comparisonAggregate
+    ? getNonInvestmentAggregateExpense(comparisonAggregate, purposes)
+    : sumNonInvestmentExpenses(comparisonTransactions, purposes);
   const comparisonIncome = isSupabaseConfigured && comparisonAggregate ? Number(comparisonAggregate.totalIncome) : sumIncome(comparisonTransactions);
   const expenseChange = changePercent(selectedExpense, comparisonExpense);
   const incomeChange = changePercent(selectedIncome, comparisonIncome);
   const byPurpose = isSupabaseConfigured && selectedAggregate
-    ? mapAggregateGroups(selectedAggregate.byPurpose, language)
-    : groupTransactions(selectedTransactions, purposes, 'purposeId', expenseValue, language);
+    ? mapAggregateGroups(selectedAggregate.byPurpose.filter((group) => !isInvestmentPurposeGroup(group, investmentIds)), language)
+    : groupTransactions(selectedExpenseChartTransactions, purposes, 'purposeId', expenseValue, language);
   const byExpenseType = isSupabaseConfigured && selectedAggregate
     ? mapAggregateGroups(selectedAggregate.byExpenseType, language)
-    : groupTransactions(selectedTransactions, expenseTypes, 'expenseTypeId', expenseValue, language);
+    : groupTransactions(selectedExpenseChartTransactions, expenseTypes, 'expenseTypeId', expenseValue, language);
   const incomeByPurpose = isSupabaseConfigured && selectedAggregate
     ? mapAggregateGroups(selectedAggregate.incomeByPurpose, language)
     : groupTransactions(selectedTransactions, purposes, 'purposeId', incomeValue, language);
@@ -522,7 +570,7 @@ export function Dashboard() {
     }
     const periodRange = rangeForPeriod(period, mode, customFrom, customTo);
     const periodTransactions = sourceTransactions.filter((transaction) => transactionInRange(transaction, periodRange));
-    const expense = sumExpense(periodTransactions);
+    const expense = sumNonInvestmentExpenses(periodTransactions, purposes);
     const income = sumIncome(periodTransactions);
     return { ...period, expense, income, net: income - expense };
   });
@@ -548,13 +596,13 @@ export function Dashboard() {
         return Number(chartAggregate.monthlyCategories.find((entry) => entry.month === period.key && (entry.id || 'uncategorized') === item.id)?.value || 0);
       if (mode !== 'custom') return monthlyAggregates.categoryByMonth.get(period.key)?.get(item.id) || 0;
       const periodRange = rangeForPeriod(period, mode, customFrom, customTo);
-      return sourceTransactions
+      return filterNonInvestmentExpenseTransactions(sourceTransactions, investmentIds)
         .filter((transaction) => transactionInRange(transaction, periodRange) && transaction.expenseTypeId === item.id)
         .reduce((total, transaction) => total + expenseValue(transaction), 0);
     }),
     previousValue: isSupabaseConfigured && comparisonAggregate
       ? Number(comparisonAggregate.byExpenseType.find((entry) => (entry.id || 'uncategorized') === item.id)?.value || 0)
-      : comparisonTransactions.filter((transaction) => transaction.expenseTypeId === item.id).reduce((total, transaction) => total + expenseValue(transaction), 0),
+      : comparisonExpenseChartTransactions.filter((transaction) => transaction.expenseTypeId === item.id).reduce((total, transaction) => total + expenseValue(transaction), 0),
   }));
   const insights = buildInsights({ en, trend: mode === 'month' ? [] : trend });
   const error = dashboardQuery.isError || yearsQuery.isError;
