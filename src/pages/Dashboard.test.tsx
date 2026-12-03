@@ -10,7 +10,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useApp } from '../context/AppContext';
 import type { Transaction } from '../lib/domain';
-import { buildDashboardDrilldownLink, Dashboard, formatPieLabel, summarizePieData } from './Dashboard';
+import { buildDashboardDrilldownLink, Dashboard, formatPieLabel, getNonInvestmentAggregateExpense, summarizePieData } from './Dashboard';
 
 vi.mock('../context/AppContext', () => ({ useApp: vi.fn() }));
 vi.mock('../lib/supabase', () => ({ isSupabaseConfigured: false }));
@@ -324,10 +324,10 @@ describe('Dashboard', () => {
     vi.mocked(useApp).mockReturnValue({
       transactions: [{
         ...transaction('Gửi tiết kiệm tháng hiện tại', `${currentMonth}-10`, 35_000_000),
-        purposeId: 'investment-purpose',
+        purposeId: 'living-purpose',
         expenseTypeId: 'savings-category',
       }],
-      purposes: [{ id: 'investment-purpose', name: 'Đầu tư' }],
+      purposes: [{ id: 'living-purpose', name: 'Sinh hoạt' }],
       expenseTypes: [{ id: 'savings-category', name: 'Gửi tiết kiệm' }],
       confirmPlannedTransaction,
     } as unknown as ReturnType<typeof useApp>);
@@ -339,6 +339,34 @@ describe('Dashboard', () => {
 
     expect(categoryLink).toHaveAttribute('href', expect.stringContaining('includeAllPurposes=1'));
     expect(categoryLink).toHaveAttribute('href', expect.stringContaining('expenseTypeId=savings-category'));
+  });
+
+  it('không hiển thị giao dịch Đầu tư trong các biểu đồ chi tiêu và top danh mục', () => {
+    const currentMonth = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+    }).format(new Date()).slice(0, 7);
+    vi.mocked(useApp).mockReturnValue({
+      transactions: [
+        { ...transaction('Gửi tiết kiệm', `${currentMonth}-10`, 500_000), purposeId: 'investment-purpose', expenseTypeId: 'savings-category' },
+        { ...transaction('Tiền điện', `${currentMonth}-11`, 200_000), purposeId: 'living-purpose', expenseTypeId: 'electricity-category' },
+      ],
+      purposes: [{ id: 'investment-purpose', name: 'Đầu tư' }, { id: 'living-purpose', name: 'Sinh hoạt' }],
+      expenseTypes: [{ id: 'savings-category', name: 'Gửi tiết kiệm' }, { id: 'electricity-category', name: 'Điện' }],
+      confirmPlannedTransaction,
+    } as unknown as ReturnType<typeof useApp>);
+    renderDashboard();
+
+    const purposeCard = screen.getByText('Chi tiêu theo mục đích').closest('.dashboard-pie-card') as HTMLElement;
+    fireEvent.click(within(purposeCard).getByRole('button', { name: 'Xem dạng bảng' }));
+    expect(within(purposeCard).queryByText('Đầu tư')).not.toBeInTheDocument();
+    expect(within(purposeCard).getByRole('row', { name: /Sinh hoạt/ })).toBeInTheDocument();
+
+    const topCategories = screen.getByText('Xu hướng theo danh mục').closest('details') as HTMLElement;
+    fireEvent.click(topCategories.querySelector('summary') as HTMLElement);
+    expect(within(topCategories).queryByRole('link', { name: /Gửi tiết kiệm/ })).not.toBeInTheDocument();
+    expect(within(topCategories).getByRole('link', { name: /Điện/ })).toBeInTheDocument();
   });
 
   it('không hiển thị khu vực xác nhận giao dịch dự kiến trên Tổng quan', () => {
@@ -456,6 +484,46 @@ describe('Dashboard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tháng' }));
     expect(screen.getByRole('link', { name: /^Chi tiêu Chi tiêu/ })).toHaveTextContent('200K');
     expect(screen.getByText('Chi tiêu theo danh mục')).toBeInTheDocument();
+  });
+
+  it('không tính mục đích Đầu tư vào KPI chi tiêu và phần so sánh kỳ trước', () => {
+    const currentMonth = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+    }).format(new Date());
+    const [currentYear, currentMonthNumber] = currentMonth.split('-').map(Number);
+    const previousDate = new Date(Date.UTC(currentYear || 1970, (currentMonthNumber || 1) - 2, 1));
+    const previousMonth = `${previousDate.getUTCFullYear()}-${String(previousDate.getUTCMonth() + 1).padStart(2, '0')}`;
+    vi.mocked(useApp).mockReturnValue({
+      transactions: [
+        { ...transaction('Đầu tư kỳ trước', `${previousMonth}-10`, 300_000), purposeId: 'investment-purpose' },
+        { ...transaction('Sinh hoạt kỳ trước', `${previousMonth}-11`, 100_000), purposeId: 'living-purpose' },
+        { ...transaction('Đầu tư kỳ này', `${currentMonth}-10`, 500_000), purposeId: 'investment-purpose' },
+        { ...transaction('Sinh hoạt kỳ này', `${currentMonth}-11`, 200_000), purposeId: 'living-purpose' },
+      ],
+      purposes: [{ id: 'investment-purpose', name: 'Đầu tư' }, { id: 'living-purpose', name: 'Sinh hoạt' }],
+      expenseTypes: [{ id: 'e1', name: 'Thực phẩm' }],
+      confirmPlannedTransaction,
+    } as unknown as ReturnType<typeof useApp>);
+    renderDashboard();
+
+    const expenseLink = screen.getByRole('link', { name: /^Chi tiêu Chi tiêu/ });
+    expect(expenseLink).toHaveTextContent('200K');
+    expect(within(expenseLink).getByText('+100%')).toBeInTheDocument();
+  });
+
+  it('loại trừ mục đích Đầu tư khi đọc tổng chi từ aggregate cloud', () => {
+    expect(getNonInvestmentAggregateExpense({
+      totalExpense: 900_000,
+      byPurpose: [
+        { id: 'investment-purpose', name: 'Đầu tư', value: 700_000 },
+        { id: 'living-purpose', name: 'Sinh hoạt', value: 200_000 },
+      ],
+    }, [
+      { id: 'investment-purpose', name: 'Đầu tư' },
+      { id: 'living-purpose', name: 'Sinh hoạt' },
+    ])).toBe(200_000);
   });
 
   it('lọc chính xác ngày trong kỳ tùy chỉnh', () => {
