@@ -66,28 +66,28 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
-        run: supabase functions deploy parse-expense --project-ref "$SUPABASE_PROJECT_REF"
+        run: supabase functions deploy parse-expense --project-ref "$SUPABASE_PROJECT_REF" --yes
 
       - name: Deploy email-transactions Edge Function
         if: ${{ inputs.dry_run != true && hashFiles('supabase/functions/email-transactions/**') != '' }}
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
-        run: supabase functions deploy email-transactions --project-ref "$SUPABASE_PROJECT_REF"
+        run: supabase functions deploy email-transactions --project-ref "$SUPABASE_PROJECT_REF" --yes
 
       - name: Deploy summarize-dashboard Edge Function
         if: ${{ inputs.dry_run != true && hashFiles('supabase/functions/summarize-dashboard/**') != '' }}
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
-        run: supabase functions deploy summarize-dashboard --project-ref "$SUPABASE_PROJECT_REF"
+        run: supabase functions deploy summarize-dashboard --project-ref "$SUPABASE_PROJECT_REF" --yes
 
       - name: Deploy search-transactions Edge Function
         if: ${{ inputs.dry_run != true && hashFiles('supabase/functions/search-transactions/**') != '' }}
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
-        run: supabase functions deploy search-transactions --project-ref "$SUPABASE_PROJECT_REF"
+        run: supabase functions deploy search-transactions --project-ref "$SUPABASE_PROJECT_REF" --yes
 
       - name: Delete process-transaction-embeddings Edge Function
         if: ${{ inputs.dry_run != true }}
