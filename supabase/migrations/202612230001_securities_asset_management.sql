@@ -530,7 +530,7 @@ begin
   from public.families f where f.id = p_family_id;
 
   select jsonb_build_object(
-    'netCash', coalesce((select sum(case when t.transaction_type in ('Thu nhập','Hoàn tiền') then t.amount when t.transaction_type in ('Chi tiêu','Tạm ứng') then -t.amount else 0 end) from public.transactions t where t.family_id = p_family_id and t.status = 'Thực tế' and t.deleted_at is null), 0),
+    'netCash', coalesce((select sum(case when t.transaction_type = 'Thu nhập' then t.amount when t.transaction_type = 'Chi tiêu' then -t.amount else 0 end) from public.transactions t where t.family_id = p_family_id and t.status = 'Thực tế' and t.deleted_at is null), 0),
     'savingsTotal', coalesce((select sum(sa.current_balance) from public.savings_accounts sa where sa.family_id = p_family_id and sa.status <> 'archived'), 0),
     'goldEstimatedTotal', coalesce((select sum(ga.remaining_quantity_chi * coalesce(gold_buyback_price, 0)) from public.gold_assets ga where ga.family_id = p_family_id and ga.status = 'active'), 0),
     'goldCost', coalesce((select sum(ga.remaining_quantity_chi * ga.purchase_price_per_chi) from public.gold_assets ga where ga.family_id = p_family_id and ga.status = 'active'), 0),

@@ -56,8 +56,8 @@ select ok(
 select ok(
   pg_get_functiondef('public.save_automatic_transaction_defaults(uuid,jsonb)'::regprocedure) ilike '%public.is_family_owner%'
   and pg_get_functiondef('public.save_automatic_transaction_defaults(uuid,jsonb)'::regprocedure) ilike '%public.automatic_transaction_defaults%'
-  and pg_get_functiondef('public.save_automatic_transaction_defaults(uuid,jsonb)'::regprocedure) ilike '%jsonb_array_length(p_defaults) <> 5%',
-  'save RPC checks owner, writes the scoped table and accepts five active mappings'
+  and pg_get_functiondef('public.save_automatic_transaction_defaults(uuid,jsonb)'::regprocedure) ilike '%jsonb_array_length(p_defaults) <> 7%',
+  'save RPC checks owner, writes the scoped table and accepts seven active mappings'
 );
 select ok(
   coalesce((
