@@ -25,7 +25,7 @@ import {
   normalizeCatalogIconKey,
 } from '../lib/catalogIcons';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
-import { userFacingError } from '../lib/errorRecovery';
+import { errorText, userFacingError } from '../lib/errorRecovery';
 import {
   clearLocalDemoData,
   readLocalDemoState,
@@ -612,11 +612,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       p_family_id: familyId,
     });
     if (rpcError) {
-      if (rpcError.message.includes('INVALID_CATALOG_TEMPLATE'))
+      const rpcMessage = errorText(rpcError);
+      if (rpcMessage.includes('INVALID_CATALOG_TEMPLATE'))
         return 'Cần có ít nhất một mục đang hoạt động trong cả ba nhóm danh mục.';
-      if (rpcError.message.includes('INVALID_AUTOMATIC_TRANSACTION_DEFAULTS'))
+      if (rpcMessage.includes('INVALID_AUTOMATIC_TRANSACTION_DEFAULTS'))
         return 'Hãy lưu đủ cấu hình cho 7 giao dịch tự động trước khi đặt làm mặc định hệ thống.';
-      if (rpcError.message.includes('FORBIDDEN') || rpcError.code === '42501')
+      if (rpcMessage.includes('FORBIDDEN') || rpcError.code === '42501')
         return 'Chỉ chủ gia đình mới có quyền cập nhật mặc định.';
       return userFacingError(rpcError, 'Không thể cập nhật bộ mặc định cho gia đình mới.');
     }

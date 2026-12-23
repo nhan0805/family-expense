@@ -1,6 +1,6 @@
 -- Structural tests for promoting one family's active catalogs to new-family defaults.
 begin;
-select plan(18);
+select plan(19);
 
 select ok(
   exists(
@@ -64,6 +64,11 @@ select ok(
   and pg_get_functiondef('public.save_system_catalog_template(uuid)'::regprocedure) ilike '%system_catalog_template_items%'
   and pg_get_functiondef('public.save_system_catalog_template(uuid)'::regprocedure) ilike '%system_automatic_transaction_template%',
   'owner-guarded catalog template promotion is available to the browser'
+);
+select ok(
+  pg_get_functiondef('public.save_system_catalog_template(uuid)'::regprocedure) ilike '%pg_advisory_xact_lock%'
+  and pg_get_functiondef('public.save_system_catalog_template(uuid)'::regprocedure) ilike '%count(distinct d.automation_key)%',
+  'catalog template promotion avoids a table-wide lock and counts supported mappings'
 );
 select ok(
   not has_table_privilege('authenticated', 'public.system_automatic_transaction_template', 'SELECT')
