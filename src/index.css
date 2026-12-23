@@ -598,6 +598,12 @@ textarea {
   color: var(--warning-strong);
 }
 
+.asset-summary-card-securities {
+  border-color: color-mix(in srgb, var(--accent-strong) 34%, var(--border));
+  background: color-mix(in srgb, var(--accent-soft) 38%, var(--surface));
+  color: var(--accent-strong);
+}
+
 .budget-snapshot {
   border-color: color-mix(in srgb, var(--primary) 32%, var(--border));
   background: color-mix(in srgb, var(--primary-soft) 56%, var(--surface));

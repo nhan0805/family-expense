@@ -17,6 +17,8 @@ const defaults = [
   { automationKey: 'savings_settlement' as const, purposeId: 'p', expenseTypeId: 'e', paymentMethodId: 'm' },
   { automationKey: 'gold_purchase' as const, purposeId: 'p', expenseTypeId: 'e', paymentMethodId: 'm' },
   { automationKey: 'gold_sale' as const, purposeId: 'p', expenseTypeId: 'e', paymentMethodId: 'm' },
+  { automationKey: 'securities_investment' as const, purposeId: 'p', expenseTypeId: 'e', paymentMethodId: 'm' },
+  { automationKey: 'securities_sale' as const, purposeId: 'p', expenseTypeId: 'e', paymentMethodId: 'm' },
 ];
 
 describe('lưu cấu hình giao dịch tự động ở chế độ local', () => {

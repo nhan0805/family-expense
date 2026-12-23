@@ -11,6 +11,12 @@ import type {
   SavingsMovement,
   SavingsMovementInput,
   SavingsSettlementInput,
+  SecuritiesAsset,
+  SecuritiesInvestment,
+  SecuritiesInvestmentInput,
+  SecuritiesSale,
+  SecuritiesSaleInput,
+  SecuritiesCurrentValueInput,
 } from './assets';
 
 type SavingsAccountRow = {
@@ -76,6 +82,48 @@ type GoldSaleRow = {
   sale_price_per_chi: number | string;
   amount: number | string;
   payment_method_id: string | null;
+  transaction_id: string | null;
+  note: string | null;
+  created_by?: string;
+  created_at?: string;
+};
+
+type SecuritiesAssetRow = {
+  id: string;
+  family_id: string;
+  current_value: number | string;
+  status: SecuritiesAsset['status'];
+  note: string | null;
+  created_by?: string;
+  updated_by?: string;
+  created_at?: string;
+  updated_at?: string;
+  closed_at?: string | null;
+};
+
+type SecuritiesInvestmentRow = {
+  id: string;
+  family_id: string;
+  securities_asset_id: string;
+  investment_date: string;
+  amount: number | string;
+  status: SecuritiesInvestment['status'];
+  transaction_id: string | null;
+  note: string | null;
+  created_by?: string;
+  created_at?: string;
+  sold_at?: string | null;
+};
+
+type SecuritiesSaleRow = {
+  id: string;
+  family_id: string;
+  securities_asset_id: string;
+  sale_date: string;
+  invested_value: number | string;
+  sale_value: number | string;
+  realized_pnl: number | string;
+  current_value_before: number | string;
   transaction_id: string | null;
   note: string | null;
   created_by?: string;
@@ -153,15 +201,60 @@ const mapGoldSale = (row: GoldSaleRow): GoldSale => ({
   createdAt: row.created_at,
 });
 
+const mapSecuritiesAsset = (row: SecuritiesAssetRow): SecuritiesAsset => ({
+  id: row.id,
+  familyId: row.family_id,
+  currentValue: Number(row.current_value),
+  status: row.status,
+  note: row.note,
+  createdBy: row.created_by,
+  updatedBy: row.updated_by,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+  closedAt: row.closed_at,
+});
+
+const mapSecuritiesInvestment = (row: SecuritiesInvestmentRow): SecuritiesInvestment => ({
+  id: row.id,
+  familyId: row.family_id,
+  securitiesAssetId: row.securities_asset_id,
+  investmentDate: row.investment_date,
+  amount: Number(row.amount),
+  status: row.status,
+  transactionId: row.transaction_id,
+  note: row.note,
+  createdBy: row.created_by,
+  createdAt: row.created_at,
+  soldAt: row.sold_at,
+});
+
+const mapSecuritiesSale = (row: SecuritiesSaleRow): SecuritiesSale => ({
+  id: row.id,
+  familyId: row.family_id,
+  securitiesAssetId: row.securities_asset_id,
+  saleDate: row.sale_date,
+  investedValue: Number(row.invested_value),
+  saleValue: Number(row.sale_value),
+  realizedPnl: Number(row.realized_pnl),
+  currentValueBefore: Number(row.current_value_before),
+  transactionId: row.transaction_id,
+  note: row.note,
+  createdBy: row.created_by,
+  createdAt: row.created_at,
+});
+
 export async function fetchAssetData(familyId: string): Promise<AssetData> {
-  const [savingsResult, movementsResult, goldResult, salesResult, familyResult] = await Promise.all([
+  const [savingsResult, movementsResult, goldResult, salesResult, familyResult, securitiesAssetResult, securitiesInvestmentsResult, securitiesSalesResult] = await Promise.all([
     supabase.from('savings_accounts').select('*').eq('family_id', familyId).order('maturity_on', { ascending: true }),
     supabase.from('savings_movements').select('*').eq('family_id', familyId).order('movement_date', { ascending: false }),
     supabase.from('gold_assets').select('*').eq('family_id', familyId).order('purchase_date', { ascending: false }),
     supabase.from('gold_sales').select('*').eq('family_id', familyId).order('sale_date', { ascending: false }),
     supabase.from('families').select('gold_buyback_price_per_chi').eq('id', familyId).maybeSingle(),
+    supabase.from('securities_assets').select('*').eq('family_id', familyId).maybeSingle(),
+    supabase.from('securities_investments').select('*').eq('family_id', familyId).order('investment_date', { ascending: false }),
+    supabase.from('securities_sales').select('*').eq('family_id', familyId).order('sale_date', { ascending: false }),
   ]);
-  const error = savingsResult.error || movementsResult.error || goldResult.error || salesResult.error || familyResult.error;
+  const error = savingsResult.error || movementsResult.error || goldResult.error || salesResult.error || familyResult.error || securitiesAssetResult.error || securitiesInvestmentsResult.error || securitiesSalesResult.error;
   if (error) throw error;
   const goldBuybackPricePerChi = familyResult.data?.gold_buyback_price_per_chi === null || familyResult.data?.gold_buyback_price_per_chi === undefined
     ? null
@@ -172,6 +265,9 @@ export async function fetchAssetData(familyId: string): Promise<AssetData> {
     goldAssets: ((goldResult.data || []) as GoldAssetRow[]).map((row) => mapGoldAsset(row, goldBuybackPricePerChi)),
     goldSales: ((salesResult.data || []) as GoldSaleRow[]).map(mapGoldSale),
     goldBuybackPricePerChi,
+    securitiesAsset: securitiesAssetResult.data ? mapSecuritiesAsset(securitiesAssetResult.data as SecuritiesAssetRow) : null,
+    securitiesInvestments: ((securitiesInvestmentsResult.data || []) as SecuritiesInvestmentRow[]).map(mapSecuritiesInvestment),
+    securitiesSales: ((securitiesSalesResult.data || []) as SecuritiesSaleRow[]).map(mapSecuritiesSale),
   };
 }
 
@@ -327,15 +423,61 @@ export async function setGoldBuybackPrice(familyId: string, pricePerChi: number 
   return data;
 }
 
+export async function recordSecuritiesInvestment(
+  familyId: string,
+  input: SecuritiesInvestmentInput,
+) {
+  const { data, error } = await supabase.rpc('record_securities_investment', {
+    p_family_id: familyId,
+    p_investment_date: input.investmentDate,
+    p_amount: input.amount,
+    p_payment_method_id: input.paymentMethodId || null,
+    p_note: input.note || null,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function updateSecuritiesCurrentValue(
+  familyId: string,
+  input: SecuritiesCurrentValueInput,
+) {
+  const { data, error } = await supabase.rpc('update_securities_current_value', {
+    p_family_id: familyId,
+    p_current_value: input.currentValue,
+    p_note: input.note || null,
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function recordSecuritiesSale(
+  familyId: string,
+  input: SecuritiesSaleInput,
+) {
+  const { data, error } = await supabase.rpc('record_securities_sale', {
+    p_family_id: familyId,
+    p_sale_date: input.saleDate,
+    p_sale_value: input.saleValue,
+    p_payment_method_id: input.paymentMethodId || null,
+    p_note: input.note || null,
+  });
+  if (error) throw error;
+  return data;
+}
+
 export async function fetchAssetSummary(familyId: string): Promise<AssetSummary> {
   const { data, error } = await supabase.rpc('get_asset_summary', {
     p_family_id: familyId,
   });
   if (error) throw error;
-  const result = (data || {}) as Omit<Partial<AssetSummary>, 'savings' | 'gold' | 'goldBuybackPricePerChi'> & {
+  const result = (data || {}) as Omit<Partial<AssetSummary>, 'savings' | 'gold' | 'goldBuybackPricePerChi' | 'securitiesAsset' | 'securitiesInvestments' | 'securitiesSales'> & {
     savings?: SavingsAccountRow[];
     gold?: GoldAssetRow[];
     goldBuybackPricePerChi?: number | string | null;
+    securitiesAsset?: SecuritiesAssetRow | null;
+    securitiesInvestments?: SecuritiesInvestmentRow[];
+    securitiesSales?: SecuritiesSaleRow[];
   };
   const goldBuybackPricePerChi = result.goldBuybackPricePerChi === null || result.goldBuybackPricePerChi === undefined
     ? null
@@ -349,8 +491,16 @@ export async function fetchAssetSummary(familyId: string): Promise<AssetSummary>
     savingsCount: Number(result.savingsCount || 0),
     goldCount: Number(result.goldCount || 0),
     goldMissingEstimateCount: Number(result.goldMissingEstimateCount || 0),
+    securitiesInvested: Number(result.securitiesInvested || 0),
+    securitiesCurrentValue: Number(result.securitiesCurrentValue || 0),
+    securitiesPnl: Number(result.securitiesPnl || 0),
+    securitiesInvestmentCount: Number(result.securitiesInvestmentCount || 0),
+    securitiesSaleCount: Number(result.securitiesSaleCount || 0),
     savings: (result.savings || []).map(mapSavingsAccount),
     gold: (result.gold || []).map((row) => mapGoldAsset(row, goldBuybackPricePerChi)),
     goldBuybackPricePerChi,
+    securitiesAsset: result.securitiesAsset ? mapSecuritiesAsset(result.securitiesAsset) : null,
+    securitiesInvestments: (result.securitiesInvestments || []).map(mapSecuritiesInvestment),
+    securitiesSales: (result.securitiesSales || []).map(mapSecuritiesSale),
   };
 }

@@ -1,6 +1,7 @@
 import {
   Archive,
   Banknote,
+  ChartCandlestick,
   ChevronDown,
   CircleDollarSign,
   Gem,
@@ -36,9 +37,12 @@ import {
   fetchAssetData,
   fetchAssetSummary,
   recordGoldSale,
+  recordSecuritiesInvestment,
+  recordSecuritiesSale,
   restoreGoldSale,
   settleSavingsAccount,
   setGoldBuybackPrice,
+  updateSecuritiesCurrentValue,
   upsertGoldAsset,
   upsertSavingsAccount,
 } from '../lib/assetsApi';
@@ -66,8 +70,13 @@ import {
   getLocalAssetData,
   makeLocalAssetTransaction,
   recordLocalGoldSaleAggregate,
+  recordLocalSecuritiesInvestment,
+  recordLocalSecuritiesSale,
   restoreLocalGoldSale,
   settleLocalSavingsAccount,
+  securitiesCurrentValueInputSchema,
+  securitiesInvestmentInputSchema,
+  securitiesSaleInputSchema,
   savingsAccountInputSchema,
   savingsInterestMethods,
   savingsSettlementInputSchema,
@@ -79,11 +88,16 @@ import {
   deleteLocalSavingsAccount,
   isLocalAssetTransaction,
   setLocalGoldBuybackPrice,
+  setLocalSecuritiesCurrentValue,
   sanitizeDecimalInput,
+  summarizeSecuritiesHoldings,
   summarizeGoldHoldings,
   type GoldAsset,
   type GoldSale,
   type GoldHoldingSummary,
+  type SecuritiesHoldingSummary,
+  type SecuritiesInvestment,
+  type SecuritiesSale,
   type SavingsAccount,
   type SavingsAccountInput,
 } from '../lib/assets';
@@ -132,13 +146,33 @@ type SaleForm = {
   note: string;
 };
 
-type AssetTab = 'savings' | 'gold';
-type AssetEditorTarget = { kind: 'savings' | 'gold' | 'settlement' | 'sale'; key: string };
+type SecuritiesInvestmentForm = {
+  investmentDate: string;
+  amount: string;
+  paymentMethodId: string;
+  note: string;
+};
 
-const assetTabs: AssetTab[] = ['savings', 'gold'];
+type SecuritiesValueForm = {
+  currentValue: string;
+  note: string;
+};
+
+type SecuritiesSaleForm = {
+  saleDate: string;
+  saleValue: string;
+  paymentMethodId: string;
+  note: string;
+};
+
+type AssetTab = 'savings' | 'gold' | 'securities';
+type AssetEditorTarget = { kind: 'savings' | 'gold' | 'settlement' | 'sale' | 'securities-investment' | 'securities-value' | 'securities-sale'; key: string };
+
+const assetTabs: AssetTab[] = ['savings', 'gold', 'securities'];
 const assetTabIds: Record<AssetTab, string> = {
   savings: 'assets-tab-savings',
   gold: 'assets-tab-gold',
+  securities: 'assets-tab-securities',
 };
 
 const newLocalId = (prefix: string) =>
@@ -180,6 +214,8 @@ export function assetError(error: unknown, en: boolean, fallback: string, operat
     return en ? 'The amount is greater than the current savings balance.' : 'Số tiền vượt quá số dư hiện tại của sổ.';
   if (raw.includes('insufficient_quantity'))
     return en ? 'The quantity is greater than the remaining gold.' : 'Số lượng vượt quá số vàng còn lại.';
+  if (raw.includes('no_active_securities'))
+    return en ? 'There is no active securities investment to update or sell.' : 'Không có khoản đầu tư chứng khoán đang hoạt động để cập nhật hoặc bán.';
   if (raw.includes('settlement_must_match_balance'))
     return en ? 'Settlement amount must equal the current savings balance.' : 'Số tiền tất toán phải bằng đúng số dư hiện tại của sổ.';
   if (raw.includes('asset_has_sales'))
@@ -200,6 +236,10 @@ export function assetError(error: unknown, en: boolean, fallback: string, operat
       ? 'The automatic transaction categories are not ready. Uncheck automatic transaction creation to save the asset only, or update the automatic transaction settings and try again.'
       : 'Danh mục giao dịch tự động chưa sẵn sàng. Hãy bỏ chọn tự tạo giao dịch để chỉ lưu tài sản, hoặc cập nhật cài đặt giao dịch tự động rồi thử lại.';
   }
+  if (raw.includes('record_securities_investment') || raw.includes('update_securities_current_value') || raw.includes('record_securities_sale'))
+    return en
+      ? 'The securities service has not been updated yet. Reload the app and try again.'
+      : 'Chức năng chứng khoán chưa được cập nhật. Hãy tải lại ứng dụng rồi thử lại.';
   if (raw.includes('pgrst202') || raw.includes('could not find the function') || raw.includes('upsert_savings_account'))
     return en
       ? 'The savings-book service has not been updated yet. Reload the app and try again.'
@@ -207,7 +247,7 @@ export function assetError(error: unknown, en: boolean, fallback: string, operat
   if (raw.includes('payment_method_not_found'))
     return en ? 'The selected payment method is no longer available. Reload and choose another one.' : 'Phương thức thanh toán đã chọn không còn khả dụng. Hãy tải lại và chọn phương thức khác.';
   if (raw.includes('invalid_'))
-    return en ? 'Some savings-book details are invalid. Review the form and try again.' : 'Một số thông tin sổ tiết kiệm không hợp lệ. Hãy kiểm tra lại biểu mẫu rồi thử lại.';
+    return en ? 'Some asset details are invalid. Review the form and try again.' : 'Một số thông tin tài sản không hợp lệ. Hãy kiểm tra lại biểu mẫu rồi thử lại.';
   if (raw.includes('account_not_active') || raw.includes('asset_not_active'))
     return en ? 'This asset is no longer active.' : 'Tài sản này không còn ở trạng thái hoạt động.';
   if (raw.includes('gold_sale_not_found') || raw.includes('sale_not_found'))
@@ -239,6 +279,9 @@ export function Assets() {
   const [goldEditor, setGoldEditorState] = useState<GoldForm | null>(null);
   const [settlementEditor, setSettlementEditorState] = useState<SettlementForm | null>(null);
   const [saleEditor, setSaleEditorState] = useState<SaleForm | null>(null);
+  const [securitiesInvestmentEditor, setSecuritiesInvestmentEditorState] = useState<SecuritiesInvestmentForm | null>(null);
+  const [securitiesValueEditor, setSecuritiesValueEditorState] = useState<SecuritiesValueForm | null>(null);
+  const [securitiesSaleEditor, setSecuritiesSaleEditorState] = useState<SecuritiesSaleForm | null>(null);
   const [editorTarget, setEditorTarget] = useState<AssetEditorTarget | null>(null);
   const [goldBuybackPriceInput, setGoldBuybackPriceInput] = useState('');
   const [formError, setFormError] = useState('');
@@ -259,6 +302,12 @@ export function Assets() {
     setSettlementEditorState(value ? { ...value, interestAmount: formatAssetMoneyInput(value.interestAmount) } : null);
   const setSaleEditor = (value: SaleForm | null) =>
     setSaleEditorState(value ? { ...value, salePricePerChi: formatAssetMoneyInput(value.salePricePerChi) } : null);
+  const setSecuritiesInvestmentEditor = (value: SecuritiesInvestmentForm | null) =>
+    setSecuritiesInvestmentEditorState(value ? { ...value, amount: formatAssetMoneyInput(value.amount) } : null);
+  const setSecuritiesValueEditor = (value: SecuritiesValueForm | null) =>
+    setSecuritiesValueEditorState(value ? { ...value, currentValue: formatAssetMoneyInput(value.currentValue) } : null);
+  const setSecuritiesSaleEditor = (value: SecuritiesSaleForm | null) =>
+    setSecuritiesSaleEditorState(value ? { ...value, saleValue: formatAssetMoneyInput(value.saleValue) } : null);
 
   useEffect(() => {
     if (!editorTarget) return;
@@ -329,6 +378,9 @@ export function Assets() {
   const goldHoldingSummary = summarizeGoldHoldings(activeGold, goldBuybackPricePerChi ?? null);
   const goldQuantity = goldHoldingSummary.quantityChi;
   const goldValue = goldHoldingSummary.estimatedValue ?? 0;
+  const securitiesInvestments = data?.securitiesInvestments || [];
+  const securitiesSales = data?.securitiesSales || [];
+  const securitiesHoldingSummary = summarizeSecuritiesHoldings(data?.securitiesAsset, securitiesInvestments);
   const localSummary = useMemo(
     () => buildLocalAssetSummary(familyId, transactions),
     [familyId, transactions],
@@ -383,6 +435,9 @@ export function Assets() {
     setGoldEditor(null);
     setSettlementEditor(null);
     setSaleEditor(null);
+    setSecuritiesInvestmentEditor(null);
+    setSecuritiesValueEditor(null);
+    setSecuritiesSaleEditor(null);
     setEditorTarget(null);
     setFormError('');
   };
@@ -489,6 +544,40 @@ export function Assets() {
       quantityChi: String(goldHoldingSummary.quantityChi),
       salePricePerChi: formatAssetMoneyInput(defaultSalePrice),
       paymentMethodId: automaticDefault('gold_sale').paymentMethodId,
+      note: '',
+    });
+  };
+
+  const openSecuritiesInvestmentEditor = () => {
+    setActiveTab('securities');
+    setEditorTarget({ kind: 'securities-investment', key: 'new' });
+    setFormError('');
+    setSecuritiesInvestmentEditor({
+      investmentDate: todayInVietnam(),
+      amount: '',
+      paymentMethodId: automaticDefault('securities_investment').paymentMethodId,
+      note: '',
+    });
+  };
+
+  const openSecuritiesValueEditor = () => {
+    setActiveTab('securities');
+    setEditorTarget({ kind: 'securities-value', key: 'current' });
+    setFormError('');
+    setSecuritiesValueEditor({
+      currentValue: formatAssetMoneyInput(securitiesHoldingSummary.currentValue),
+      note: data?.securitiesAsset?.note || '',
+    });
+  };
+
+  const openSecuritiesSaleEditor = () => {
+    setActiveTab('securities');
+    setEditorTarget({ kind: 'securities-sale', key: 'sale' });
+    setFormError('');
+    setSecuritiesSaleEditor({
+      saleDate: todayInVietnam(),
+      saleValue: formatAssetMoneyInput(securitiesHoldingSummary.currentValue),
+      paymentMethodId: automaticDefault('securities_sale').paymentMethodId,
       note: '',
     });
   };
@@ -613,6 +702,152 @@ export function Assets() {
     } catch (error) {
       reportClientError(error, 'mutation');
       setFormError(assetError(error, en, en ? 'Could not save gold.' : 'Không thể lưu vàng.'));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const saveSecuritiesInvestment = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!securitiesInvestmentEditor) return;
+    const parsed = securitiesInvestmentInputSchema.safeParse({
+      investmentDate: securitiesInvestmentEditor.investmentDate,
+      amount: Number(inputAmount(securitiesInvestmentEditor.amount)),
+      paymentMethodId: securitiesInvestmentEditor.paymentMethodId || null,
+      note: securitiesInvestmentEditor.note,
+    });
+    if (!parsed.success) {
+      setFormError(parsed.error.issues[0]?.message || (en ? 'Review the securities investment form.' : 'Hãy kiểm tra lại khoản đầu tư chứng khoán.'));
+      return;
+    }
+    if (isSupabaseConfigured && !online) {
+      setFormError(en ? 'Reconnect before saving.' : 'Hãy kết nối lại trước khi lưu.');
+      return;
+    }
+    if (!await askConfirm({
+      title: en ? 'Add securities investment and record cash out?' : 'Thêm khoản đầu tư và ghi nhận tiền ra?',
+      description: en
+        ? `A ${formatVnd(parsed.data.amount)} expense will be created and added to the investment history.`
+        : `Hệ thống sẽ tạo giao dịch chi ${formatVnd(parsed.data.amount)} và thêm vào lịch sử đầu tư theo ngày.`,
+      confirmLabel: en ? 'Add and record' : 'Thêm và ghi nhận',
+    })) return;
+    setBusy('securities-investment');
+    setFormError('');
+    try {
+      if (isSupabaseConfigured) {
+        await recordSecuritiesInvestment(familyId, parsed.data);
+      } else {
+        const investmentId = newLocalId('securities-investment');
+        const transaction = makeLocalAssetTransaction({
+          familyId,
+          currentUserId,
+          date: parsed.data.investmentDate,
+          transactionType: 'Chi tiêu',
+          description: 'Đầu tư chứng khoán',
+          amount: parsed.data.amount,
+          purposeId: automaticDefault('securities_investment').purposeId,
+          expenseTypeId: automaticDefault('securities_investment').expenseTypeId,
+          paymentMethodId: parsed.data.paymentMethodId || automaticDefault('securities_investment').paymentMethodId,
+          sourceReference: `asset:securities:investment:${investmentId}`,
+        });
+        recordLocalSecuritiesInvestment(familyId, parsed.data, transaction.id, investmentId);
+        setTransactions((items) => [transaction, ...items]);
+      }
+      await refreshRelated();
+      closeEditors();
+      notify(en ? 'Securities investment recorded.' : 'Đã ghi nhận khoản đầu tư chứng khoán.');
+    } catch (error) {
+      reportClientError(error, 'mutation');
+      setFormError(assetError(error, en, en ? 'Could not record the securities investment.' : 'Không thể ghi nhận khoản đầu tư chứng khoán.'));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const saveSecuritiesCurrentValue = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!securitiesValueEditor) return;
+    const parsed = securitiesCurrentValueInputSchema.safeParse({
+      currentValue: Number(inputAmount(securitiesValueEditor.currentValue)),
+      note: securitiesValueEditor.note,
+    });
+    if (!parsed.success) {
+      setFormError(parsed.error.issues[0]?.message || (en ? 'Enter a valid current value.' : 'Hãy nhập giá trị hiện tại hợp lệ.'));
+      return;
+    }
+    if (isSupabaseConfigured && !online) {
+      setFormError(en ? 'Reconnect before saving.' : 'Hãy kết nối lại trước khi lưu.');
+      return;
+    }
+    setBusy('securities-value');
+    setFormError('');
+    try {
+      if (isSupabaseConfigured) await updateSecuritiesCurrentValue(familyId, parsed.data);
+      else setLocalSecuritiesCurrentValue(familyId, parsed.data);
+      await refreshRelated();
+      closeEditors();
+      notify(en ? 'Securities current value updated.' : 'Đã cập nhật giá trị hiện tại của chứng khoán.');
+    } catch (error) {
+      reportClientError(error, 'mutation');
+      setFormError(assetError(error, en, en ? 'Could not update the securities current value.' : 'Không thể cập nhật giá trị hiện tại của chứng khoán.'));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const saveSecuritiesSale = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!securitiesSaleEditor) return;
+    const parsed = securitiesSaleInputSchema.safeParse({
+      saleDate: securitiesSaleEditor.saleDate,
+      saleValue: Number(inputAmount(securitiesSaleEditor.saleValue)),
+      paymentMethodId: securitiesSaleEditor.paymentMethodId || null,
+      note: securitiesSaleEditor.note,
+    });
+    if (!parsed.success) {
+      setFormError(parsed.error.issues[0]?.message || (en ? 'Review the securities sale form.' : 'Hãy kiểm tra lại thông tin bán chứng khoán.'));
+      return;
+    }
+    if (isSupabaseConfigured && !online) {
+      setFormError(en ? 'Reconnect before saving.' : 'Hãy kết nối lại trước khi lưu.');
+      return;
+    }
+    const realizedPnl = parsed.data.saleValue - securitiesHoldingSummary.investedValue;
+    if (!await askConfirm({
+      title: en ? 'Sell the securities portfolio and record cash received?' : 'Bán danh mục chứng khoán và ghi nhận tiền nhận về?',
+      description: en
+        ? `The portfolio will close, ${formatVnd(parsed.data.saleValue)} income will be recorded, and realized P/L will be ${formatSignedVnd(realizedPnl)}.`
+        : `Danh mục sẽ được đóng, ghi nhận thu nhập ${formatVnd(parsed.data.saleValue)} và lãi/lỗ thực tế là ${formatSignedVnd(realizedPnl)}.`,
+      confirmLabel: en ? 'Sell and record' : 'Bán và ghi nhận',
+    })) return;
+    setBusy('securities-sale');
+    setFormError('');
+    try {
+      if (isSupabaseConfigured) {
+        await recordSecuritiesSale(familyId, parsed.data);
+      } else {
+        const saleId = newLocalId('securities-sale');
+        const transaction = makeLocalAssetTransaction({
+          familyId,
+          currentUserId,
+          date: parsed.data.saleDate,
+          transactionType: 'Thu nhập',
+          description: 'Bán chứng khoán',
+          amount: parsed.data.saleValue,
+          purposeId: automaticDefault('securities_sale').purposeId,
+          expenseTypeId: automaticDefault('securities_sale').expenseTypeId,
+          paymentMethodId: parsed.data.paymentMethodId || automaticDefault('securities_sale').paymentMethodId,
+          sourceReference: `asset:securities:sale:${saleId}`,
+        });
+        recordLocalSecuritiesSale(familyId, parsed.data, transaction.id, saleId);
+        setTransactions((items) => [transaction, ...items]);
+      }
+      await refreshRelated();
+      closeEditors();
+      notify(en ? 'Securities sale recorded.' : 'Đã ghi nhận bán chứng khoán.');
+    } catch (error) {
+      reportClientError(error, 'mutation');
+      setFormError(assetError(error, en, en ? 'Could not record the securities sale.' : 'Không thể ghi nhận bán chứng khoán.'));
     } finally {
       setBusy('');
     }
@@ -917,9 +1152,9 @@ export function Assets() {
       <div>
         <p className="page-kicker"><Gem size={16} aria-hidden="true" />{en ? 'Family assets' : 'Tài sản gia đình'}</p>
         <h1 className="page-title">{en ? 'Assets' : 'Tài sản'}</h1>
-        <p className="page-subtitle">{en ? 'View and update savings books and physical gold.' : 'Xem và cập nhật sổ tiết kiệm, vàng.'}</p>
+        <p className="page-subtitle">{en ? 'View and update savings books, physical gold and securities.' : 'Xem và cập nhật sổ tiết kiệm, vàng và chứng khoán.'}</p>
       </div>
-      {canManage && <div className="flex flex-wrap gap-2"><button type="button" className="btn-secondary asset-add-button asset-add-savings inline-flex items-center gap-2" onClick={() => openSavingsEditor()}><Plus size={17} aria-hidden="true" />{en ? 'Savings book' : 'Thêm sổ'}</button><button type="button" className="btn-secondary asset-add-button asset-add-gold inline-flex items-center gap-2" onClick={() => openGoldEditor()}><Plus size={17} aria-hidden="true" />{en ? 'Gold' : 'Thêm vàng'}</button></div>}
+      {canManage && <div className="flex flex-wrap gap-2"><button type="button" className="btn-secondary asset-add-button asset-add-savings inline-flex items-center gap-2" onClick={() => openSavingsEditor()}><Plus size={17} aria-hidden="true" />{en ? 'Savings book' : 'Thêm sổ'}</button><button type="button" className="btn-secondary asset-add-button asset-add-gold inline-flex items-center gap-2" onClick={() => openGoldEditor()}><Plus size={17} aria-hidden="true" />{en ? 'Gold' : 'Thêm vàng'}</button><button type="button" className="btn-secondary asset-add-button asset-add-securities inline-flex items-center gap-2" onClick={() => openSecuritiesInvestmentEditor()}><Plus size={17} aria-hidden="true" />{en ? 'Securities' : 'Chứng khoán'}</button></div>}
     </header>
 
     {!canManage && <div role="status" className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/20 dark:text-sky-200">{en ? 'You have read-only access to family assets.' : 'Bạn đang ở chế độ chỉ xem tài sản gia đình.'}</div>}
@@ -927,15 +1162,16 @@ export function Assets() {
     {assetQuery.isError && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200">{en ? 'The latest asset refresh failed. Showing the last loaded values.' : 'Lần làm mới tài sản vừa thất bại. Đang hiển thị dữ liệu đã tải trước đó.'}<button type="button" className="btn-secondary ml-3 px-3 py-1.5 text-xs" onClick={() => void assetQuery.refetch()}>{en ? 'Retry' : 'Thử lại'}</button></div>}
     {assetSummaryQuery.isError && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200">{en ? 'The net-cash summary could not be loaded.' : 'Không thể tải tổng hợp tiền ròng.'}<button type="button" className="btn-secondary ml-3 px-3 py-1.5 text-xs" onClick={() => void assetSummaryQuery.refetch()}>{en ? 'Retry' : 'Thử lại'}</button></div>}
 
-    <section className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label={en ? 'Asset totals' : 'Tổng tài sản'}>
+    <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-label={en ? 'Asset totals' : 'Tổng tài sản'}>
       <AssetKpi label={en ? 'Savings balance' : 'Số dư tiết kiệm'} value={savingsTotal} icon={Landmark} tone="emerald" meta={`${activeSavings.length} ${en ? 'book(s)' : 'sổ'}`} />
       <AssetKpi label={en ? 'Gold estimate' : 'Giá trị vàng ước tính'} value={goldValue} icon={Crown} tone="amber" meta={`${formatQuantity(goldQuantity)} ${goldUnitLabel(en)}`} />
       <AssetKpi label={en ? 'Gold cost' : 'Giá vốn vàng'} value={goldHoldingSummary.cost} icon={ReceiptText} tone="violet" meta={en ? 'Remaining gold' : 'Phần còn lại'} />
+      <AssetKpi label={en ? 'Securities value' : 'Giá trị chứng khoán'} value={securitiesHoldingSummary.currentValue} icon={ChartCandlestick} tone="violet" meta={en ? `${securitiesInvestments.filter((item) => item.status === 'active').length} investment(s)` : `${securitiesInvestments.filter((item) => item.status === 'active').length} khoản đầu tư`} />
       <AssetKpi label={en ? 'Net cash' : 'Tiền ròng'} value={summary?.netCash || 0} icon={WalletCards} tone="sky" meta={en ? 'Actual transactions' : 'Giao dịch thực tế'} />
     </section>
 
     <div className="card overflow-hidden">
-      <div role="tablist" aria-label={en ? 'Asset types' : 'Loại tài sản'} aria-orientation="horizontal" className="grid grid-cols-2 gap-1 p-1.5 sm:p-2">
+      <div role="tablist" aria-label={en ? 'Asset types' : 'Loại tài sản'} aria-orientation="horizontal" className="grid grid-cols-3 gap-1 p-1.5 sm:p-2">
         <button
           id={assetTabIds.savings}
           type="button"
@@ -963,6 +1199,20 @@ export function Assets() {
         >
           <Crown size={18} aria-hidden="true" />
           <span>{en ? 'Gold' : 'Vàng'}</span>
+        </button>
+        <button
+          id={assetTabIds.securities}
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'securities'}
+          aria-controls="assets-panel-securities"
+          tabIndex={activeTab === 'securities' ? 0 : -1}
+          onClick={() => setActiveTab('securities')}
+          onKeyDown={handleAssetTabKeyDown}
+          className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-bold transition-colors ${activeTab === 'securities' ? 'bg-[var(--primary)] text-[var(--primary-contrast)] shadow-sm' : 'text-[var(--muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)]'}`}
+        >
+          <ChartCandlestick size={18} aria-hidden="true" />
+          <span>{en ? 'Securities' : 'Chứng khoán'}</span>
         </button>
       </div>
     </div>
@@ -1029,6 +1279,31 @@ export function Assets() {
       {archivedGold.length > 0 && <details className="border-t border-black/10 dark:border-white/10"><summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 p-4 text-sm font-bold [&::-webkit-details-marker]:hidden"><span>{en ? 'Archived gold' : 'Vàng đã lưu trữ'} ({archivedGold.length})</span><ChevronDown size={18} aria-hidden="true" /></summary><div className="space-y-3 p-3 sm:p-4">{archivedGold.map((asset) => <GoldRow key={asset.id} asset={asset} canManage={canManage} busy={busy} en={en} onEdit={() => undefined} onDelete={() => void deleteGold(asset)} sold />)}</div></details>}
       {allGoldSales.length > 0 && <GoldSaleHistory sales={allGoldSales} canManage={canManage} busy={busy} en={en} onRestore={restoreSale} />}
     </section>
+
+    <div id="assets-panel-securities" role="tabpanel" aria-labelledby={assetTabIds.securities} hidden={activeTab !== 'securities'} className="space-y-5">
+      {securitiesInvestmentEditor && canManage && <SecuritiesInvestmentForm editor={securitiesInvestmentEditor} setEditor={setSecuritiesInvestmentEditor} onSubmit={saveSecuritiesInvestment} onCancel={closeEditors} paymentMethods={paymentMethods} busy={busy === 'securities-investment'} error={formError} en={en} />}
+      {securitiesValueEditor && canManage && <SecuritiesValueForm editor={securitiesValueEditor} setEditor={setSecuritiesValueEditor} onSubmit={saveSecuritiesCurrentValue} onCancel={closeEditors} busy={busy === 'securities-value'} error={formError} en={en} holding={securitiesHoldingSummary} />}
+      {securitiesSaleEditor && canManage && <SecuritiesSaleForm editor={securitiesSaleEditor} setEditor={setSecuritiesSaleEditor} onSubmit={saveSecuritiesSale} onCancel={closeEditors} paymentMethods={paymentMethods} busy={busy === 'securities-sale'} error={formError} en={en} holding={securitiesHoldingSummary} />}
+
+      <section className="card overflow-hidden" aria-labelledby="securities-title">
+        <div className="flex flex-col gap-3 border-b border-black/10 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5 dark:border-white/10">
+          <div><h3 id="securities-title" className="flex items-center gap-2 text-lg font-extrabold"><ChartCandlestick size={19} aria-hidden="true" />{en ? 'Securities' : 'Chứng khoán'}</h3><p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{en ? 'Track each investment deposit by date, enter the portfolio value manually, and record the actual proceeds when you sell.' : 'Theo dõi từng lần nộp tiền theo ngày, tự nhập giá trị hiện tại và ghi nhận số tiền thực tế khi bán.'}</p></div>
+          {canManage && <div className="grid w-full gap-2 self-start sm:w-auto sm:grid-cols-3"><button type="button" className="btn-secondary inline-flex w-full items-center justify-center gap-2 text-sm" onClick={() => openSecuritiesValueEditor()} disabled={!securitiesInvestments.some((item) => item.status === 'active') || Boolean(busy)}><Pencil size={16} aria-hidden="true" />{en ? 'Update value' : 'Cập nhật giá trị'}</button><button type="button" className="btn-primary inline-flex w-full items-center justify-center gap-2 text-sm" onClick={() => openSecuritiesSaleEditor()} disabled={!securitiesInvestments.some((item) => item.status === 'active') || Boolean(busy)}><Banknote size={16} aria-hidden="true" />{en ? 'Sell all' : 'Bán toàn bộ'}</button><button type="button" className="btn-secondary asset-add-button asset-add-securities inline-flex w-full items-center justify-center gap-2 text-sm" onClick={() => openSecuritiesInvestmentEditor()}><Plus size={16} aria-hidden="true" />{en ? 'Add investment' : 'Thêm lần đầu tư'}</button></div>}
+        </div>
+        <div className="grid grid-cols-2 gap-2 border-b border-black/10 p-4 dark:border-white/10 sm:grid-cols-4 sm:p-5">
+          <GoldHoldingStat label={en ? 'Invested value' : 'Giá trị đầu tư'} value={formatVnd(securitiesHoldingSummary.investedValue)} />
+          <GoldHoldingStat label={en ? 'Current value' : 'Giá trị hiện tại'} value={formatVnd(securitiesHoldingSummary.currentValue)} />
+          <GoldHoldingStat label={en ? 'Current P/L' : 'Lãi/lỗ hiện tại'} value={formatSignedVnd(securitiesHoldingSummary.unrealizedPnl)} tone={securitiesHoldingSummary.unrealizedPnl >= 0 ? 'positive' : 'negative'} />
+          <GoldHoldingStat label={en ? 'Active deposits' : 'Số lần đang đầu tư'} value={String(securitiesInvestments.filter((item) => item.status === 'active').length)} />
+        </div>
+        <div className="border-b border-black/10 bg-[var(--primary-soft)] p-4 text-sm dark:border-white/10 sm:p-5">
+          <p className="font-semibold">{en ? 'How this is counted' : 'Cách tính'}</p>
+          <p className="mt-1 text-gray-600 dark:text-gray-300">{en ? 'Invested value is the total of active deposits. Current value is the number you enter. Selling uses the actual sale proceeds and calculates realized P/L against the active invested value. Only entries created from this screen update the portfolio; manual transactions are not synced automatically.' : 'Giá trị đầu tư là tổng các lần nộp đang hoạt động. Giá trị hiện tại do bạn tự nhập. Khi bán, hệ thống dùng số tiền bán thực tế để tính lãi/lỗ so với tổng giá trị đầu tư đang hoạt động. Chỉ thao tác tạo từ màn hình này mới cập nhật danh mục; giao dịch thủ công không tự đồng bộ.'}</p>
+        </div>
+        {securitiesInvestments.length > 0 ? <SecuritiesInvestmentHistory investments={securitiesInvestments} en={en} /> : <EmptyState title={en ? 'No securities investments yet' : 'Chưa có khoản đầu tư chứng khoán'} description={en ? 'Add the first deposit to start tracking investment value by date.' : 'Thêm lần nộp đầu tiên để bắt đầu theo dõi giá trị đầu tư theo ngày.'} action={canManage ? <button type="button" className="btn-secondary asset-add-button asset-add-securities inline-flex items-center gap-2" onClick={() => openSecuritiesInvestmentEditor()}><Plus size={16} aria-hidden="true" />{en ? 'Add investment' : 'Thêm lần đầu tư'}</button> : undefined} />}
+        {securitiesSales.length > 0 && <SecuritiesSaleHistory sales={securitiesSales} en={en} />}
+      </section>
+    </div>
 
     </div>
   </div>;
@@ -1311,4 +1586,77 @@ function GoldSaleForm({ editor, setEditor, onSubmit, onCancel, paymentMethods, b
       </form>
     </section>
   );
+}
+
+function SecuritiesInvestmentForm({ editor, setEditor, onSubmit, onCancel, paymentMethods, busy, error, en }: { editor: SecuritiesInvestmentForm; setEditor: (value: SecuritiesInvestmentForm | null) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void; paymentMethods: ReturnType<typeof useApp>['paymentMethods']; busy: boolean; error: string; en: boolean }) {
+  return (
+    <section id="securities-investment-editor" className="card scroll-mt-24 border-[var(--primary)] p-4 sm:p-5" aria-labelledby="securities-investment-form-title">
+      <div className="flex items-start justify-between gap-3">
+        <div><p className="page-kicker"><ChartCandlestick size={15} aria-hidden="true" />{en ? 'Securities investment' : 'Đầu tư chứng khoán'}</p><h3 id="securities-investment-form-title" className="text-lg font-extrabold">{en ? 'Add an investment deposit' : 'Thêm lần nộp tiền đầu tư'}</h3><p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{en ? 'Each deposit is kept as a separate dated entry and also records a cash expense.' : 'Mỗi lần nộp được lưu thành một khoản riêng theo ngày và đồng thời ghi nhận giao dịch chi tiền.'}</p></div>
+        <button type="button" className="icon-button" onClick={onCancel} aria-label={en ? 'Close securities investment form' : 'Đóng biểu mẫu đầu tư chứng khoán'}><X size={18} aria-hidden="true" /></button>
+      </div>
+      <form className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" onSubmit={onSubmit}>
+        <label><span className="label">{en ? 'Investment date' : 'Ngày đầu tư'}</span><input data-editor-focus className="field" type="date" value={editor.investmentDate} onChange={(event) => setEditor({ ...editor, investmentDate: event.target.value })} /></label>
+        <label><span className="label">{en ? 'Investment amount (VND)' : 'Số tiền đầu tư (VND)'}</span><input className="field" inputMode="numeric" value={editor.amount} onChange={(event) => setEditor({ ...editor, amount: event.target.value })} /><span className="mt-1 block text-xs text-gray-500">{en ? 'This amount increases invested value and reduces net cash.' : 'Khoản này làm tăng giá trị đầu tư và giảm tiền ròng.'}</span></label>
+        <PaymentSelect id="securities-investment-payment" value={editor.paymentMethodId} onChange={(value) => setEditor({ ...editor, paymentMethodId: value })} paymentMethods={paymentMethods} en={en} />
+        <label className="sm:col-span-2 lg:col-span-3"><span className="label">{en ? 'Note' : 'Ghi chú'}</span><input className="field" value={editor.note} onChange={(event) => setEditor({ ...editor, note: event.target.value })} /></label>
+        {error && <div role="alert" className="inline-feedback inline-feedback-error sm:col-span-2 lg:col-span-3">{error}</div>}
+        <div className="flex flex-wrap justify-end gap-2 sm:col-span-2 lg:col-span-3"><button type="button" className="btn-secondary" onClick={onCancel}>{en ? 'Cancel' : 'Hủy'}</button><button type="submit" className="btn-primary inline-flex items-center gap-2" disabled={busy}>{busy && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}{en ? 'Add investment' : 'Thêm khoản đầu tư'}</button></div>
+      </form>
+    </section>
+  );
+}
+
+function SecuritiesValueForm({ editor, setEditor, onSubmit, onCancel, busy, error, en, holding }: { editor: SecuritiesValueForm; setEditor: (value: SecuritiesValueForm | null) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void; busy: boolean; error: string; en: boolean; holding: SecuritiesHoldingSummary }) {
+  return (
+    <section id="securities-value-editor" className="card scroll-mt-24 border-[var(--primary)] p-4 sm:p-5" aria-labelledby="securities-value-form-title">
+      <div className="flex items-start justify-between gap-3">
+        <div><p className="page-kicker"><Pencil size={15} aria-hidden="true" />{en ? 'Current securities value' : 'Giá trị hiện tại chứng khoán'}</p><h3 id="securities-value-form-title" className="text-lg font-extrabold">{en ? 'Update the portfolio value' : 'Cập nhật giá trị danh mục'}</h3><p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{en ? 'Enter the latest total value manually. This is an internal valuation and does not create a cash transaction.' : 'Tự nhập tổng giá trị mới nhất. Đây là giá trị theo dõi nội bộ và không tạo giao dịch tiền.'}</p></div>
+        <button type="button" className="icon-button" onClick={onCancel} aria-label={en ? 'Close current value form' : 'Đóng biểu mẫu giá trị hiện tại'}><X size={18} aria-hidden="true" /></button>
+      </div>
+      <form className="mt-4 grid gap-4 sm:grid-cols-2" onSubmit={onSubmit}>
+        <label><span className="label">{en ? 'Current value (VND)' : 'Giá trị hiện tại (VND)'}</span><input data-editor-focus className="field" inputMode="numeric" value={editor.currentValue} onChange={(event) => setEditor({ ...editor, currentValue: event.target.value })} /><span className="mt-1 block text-xs text-gray-500">{en ? `Invested value is currently ${formatVnd(holding.investedValue)}.` : `Giá trị đầu tư hiện tại là ${formatVnd(holding.investedValue)}.`}</span></label>
+        <label><span className="label">{en ? 'Note' : 'Ghi chú'}</span><input className="field" value={editor.note} onChange={(event) => setEditor({ ...editor, note: event.target.value })} /></label>
+        {error && <div role="alert" className="inline-feedback inline-feedback-error sm:col-span-2">{error}</div>}
+        <div className="flex flex-wrap justify-end gap-2 sm:col-span-2"><button type="button" className="btn-secondary" onClick={onCancel}>{en ? 'Cancel' : 'Hủy'}</button><button type="submit" className="btn-primary inline-flex items-center gap-2" disabled={busy}>{busy && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}{en ? 'Save current value' : 'Lưu giá trị hiện tại'}</button></div>
+      </form>
+    </section>
+  );
+}
+
+function SecuritiesSaleForm({ editor, setEditor, onSubmit, onCancel, paymentMethods, busy, error, en, holding }: { editor: SecuritiesSaleForm; setEditor: (value: SecuritiesSaleForm | null) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onCancel: () => void; paymentMethods: ReturnType<typeof useApp>['paymentMethods']; busy: boolean; error: string; en: boolean; holding: SecuritiesHoldingSummary }) {
+  const saleValue = Number(inputAmount(editor.saleValue));
+  const realizedPnl = Number.isFinite(saleValue) ? saleValue - holding.investedValue : null;
+  const pnlClass = realizedPnl === null
+    ? 'text-gray-500 dark:text-gray-400'
+    : realizedPnl >= 0
+      ? 'text-emerald-700 dark:text-emerald-300'
+      : 'text-rose-700 dark:text-rose-300';
+  return (
+    <section id="securities-sale-editor" className="card scroll-mt-24 border-[var(--primary)] p-4 sm:p-5" aria-labelledby="securities-sale-form-title">
+      <div className="flex items-start justify-between gap-3">
+        <div><p className="page-kicker"><Banknote size={15} aria-hidden="true" />{en ? 'Securities sale' : 'Bán chứng khoán'}</p><h3 id="securities-sale-form-title" className="text-lg font-extrabold">{en ? 'Sell the whole portfolio' : 'Bán toàn bộ danh mục'}</h3><p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{en ? `Active invested value: ${formatVnd(holding.investedValue)}. The actual sale proceeds determine realized P/L.` : `Giá trị đầu tư đang hoạt động: ${formatVnd(holding.investedValue)}. Lãi/lỗ thực tế được tính theo số tiền bán thực nhận.`}</p></div>
+        <button type="button" className="icon-button" onClick={onCancel} aria-label={en ? 'Close securities sale form' : 'Đóng biểu mẫu bán chứng khoán'}><X size={18} aria-hidden="true" /></button>
+      </div>
+      <form className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" onSubmit={onSubmit}>
+        <label><span className="label">{en ? 'Sale date' : 'Ngày bán'}</span><input data-editor-focus className="field" type="date" value={editor.saleDate} onChange={(event) => setEditor({ ...editor, saleDate: event.target.value })} /></label>
+        <label><span className="label">{en ? 'Actual sale proceeds (VND)' : 'Số tiền bán thực tế (VND)'}</span><input className="field" inputMode="numeric" value={editor.saleValue} onChange={(event) => setEditor({ ...editor, saleValue: event.target.value })} /><span className="mt-1 block text-xs text-gray-500">{en ? 'This income is added to net cash.' : 'Khoản thu này được cộng vào tiền ròng.'}</span></label>
+        <PaymentSelect id="securities-sale-payment" value={editor.paymentMethodId} onChange={(value) => setEditor({ ...editor, paymentMethodId: value })} paymentMethods={paymentMethods} en={en} label={en ? 'Payment method' : 'Phương thức nhận tiền'} />
+        <label className="sm:col-span-2 lg:col-span-3"><span className="label">{en ? 'Note' : 'Ghi chú'}</span><input className="field" value={editor.note} onChange={(event) => setEditor({ ...editor, note: event.target.value })} /></label>
+        <div className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-200 sm:col-span-2 lg:col-span-3"><p className="text-xs">{en ? 'Realized result' : 'Kết quả thực tế'}</p><p className="mt-1 font-bold">{en ? 'Income' : 'Thu về'} {formatVnd(Number.isFinite(saleValue) ? saleValue : 0)}</p><p className={`mt-1 text-xs font-semibold ${pnlClass}`}>{en ? 'Realized P/L' : 'Lãi/lỗ thực tế'}: {realizedPnl === null ? '—' : formatSignedVnd(realizedPnl)}</p><p className="mt-1 text-xs">{en ? 'The active investment entries will be closed after saving.' : 'Các khoản đầu tư đang hoạt động sẽ được đóng sau khi lưu.'}</p></div>
+        {error && <div role="alert" className="inline-feedback inline-feedback-error sm:col-span-2 lg:col-span-3">{error}</div>}
+        <div className="flex flex-wrap justify-end gap-2 sm:col-span-2 lg:col-span-3"><button type="button" className="btn-secondary" onClick={onCancel}>{en ? 'Cancel' : 'Hủy'}</button><button type="submit" className="btn-primary inline-flex items-center gap-2" disabled={busy}>{busy && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}{en ? 'Sell and record income' : 'Bán và ghi thu nhập'}</button></div>
+      </form>
+    </section>
+  );
+}
+
+function SecuritiesInvestmentHistory({ investments, en }: { investments: SecuritiesInvestment[]; en: boolean }) {
+  const sorted = [...investments].sort((a, b) => b.investmentDate.localeCompare(a.investmentDate));
+  return <details open className="border-t border-black/10 dark:border-white/10"><summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 p-4 font-bold [&::-webkit-details-marker]:hidden"><span>{en ? 'Investment history' : 'Lịch sử đầu tư'} ({investments.length})</span><ChevronDown size={18} aria-hidden="true" /></summary><div className="divide-y divide-black/10 border-t border-black/10 text-sm dark:divide-white/10">{sorted.map((investment) => <div key={investment.id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5"><div className="min-w-0 flex-1"><p className="break-words font-semibold">{formatDateOnlyVi(investment.investmentDate)} · {formatVnd(investment.amount)}</p><p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{investment.status === 'active' ? (en ? 'Active investment' : 'Đang đầu tư') : (en ? 'Closed after sale' : 'Đã đóng sau khi bán')}{investment.note ? ` · ${investment.note}` : ''}</p></div><span className={`ui-chip ${investment.status === 'active' ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300' : ''}`}>{investment.status === 'active' ? (en ? 'Active' : 'Đang giữ') : (en ? 'Sold' : 'Đã bán')}</span></div>)}</div></details>;
+}
+
+function SecuritiesSaleHistory({ sales, en }: { sales: SecuritiesSale[]; en: boolean }) {
+  const sorted = [...sales].sort((a, b) => b.saleDate.localeCompare(a.saleDate));
+  return <details className="border-t border-black/10 dark:border-white/10"><summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 p-4 font-bold [&::-webkit-details-marker]:hidden"><span>{en ? 'Sale history' : 'Lịch sử bán'} ({sales.length})</span><ChevronDown size={18} aria-hidden="true" /></summary><div className="divide-y divide-black/10 border-t border-black/10 text-sm dark:divide-white/10">{sorted.map((sale) => <div key={sale.id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5"><div className="min-w-0 flex-1"><p className="break-words font-semibold">{formatDateOnlyVi(sale.saleDate)} · {en ? 'Received' : 'Thu về'} {formatVnd(sale.saleValue)}</p><p className={`mt-0.5 text-xs font-semibold ${sale.realizedPnl >= 0 ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>{en ? 'Realized P/L' : 'Lãi/lỗ thực tế'} {formatSignedVnd(sale.realizedPnl)} · {en ? 'Invested' : 'Giá vốn'} {formatVnd(sale.investedValue)}</p>{sale.note && <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{sale.note}</p>}</div></div>)}</div></details>;
 }

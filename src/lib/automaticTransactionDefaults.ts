@@ -7,6 +7,8 @@ export const automaticTransactionKeys = [
   'savings_settlement',
   'gold_purchase',
   'gold_sale',
+  'securities_investment',
+  'securities_sale',
 ] as const;
 
 export type AutomaticTransactionKey = (typeof automaticTransactionKeys)[number];
@@ -71,6 +73,18 @@ export const automaticTransactionLabels: Record<AutomaticTransactionKey, { vi: s
     descriptionVi: 'Khoản thu khi ghi nhận bán vàng.',
     descriptionEn: 'Income created when gold is sold.',
   },
+  securities_investment: {
+    vi: 'Đầu tư chứng khoán',
+    en: 'Invest in securities',
+    descriptionVi: 'Khoản chi khi chuyển tiền vào danh mục chứng khoán.',
+    descriptionEn: 'Expense created when money is transferred into the securities portfolio.',
+  },
+  securities_sale: {
+    vi: 'Bán chứng khoán',
+    en: 'Sell securities',
+    descriptionVi: 'Khoản thu theo giá trị thực nhận khi bán danh mục chứng khoán.',
+    descriptionEn: 'Income created for the actual proceeds received when the portfolio is sold.',
+  },
 };
 
 const findByName = (items: CatalogItem[], names: string[]) =>
@@ -88,6 +102,8 @@ const defaultExpenseTypeNames: Record<AutomaticTransactionKey, string[]> = {
   savings_settlement: ['Tất toán tiết kiệm'],
   gold_purchase: ['Vàng', 'Đầu tư vàng'],
   gold_sale: ['Vàng', 'Đầu tư vàng'],
+  securities_investment: ['Đầu tư chứng khoán'],
+  securities_sale: ['Tiền bán chứng khoán'],
 };
 
 export const createSystemAutomaticTransactionDefaults = (catalogs: AutomaticTransactionCatalogs): AutomaticTransactionDefault[] =>

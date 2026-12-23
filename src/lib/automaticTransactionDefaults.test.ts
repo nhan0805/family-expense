@@ -14,6 +14,8 @@ const catalogs = {
     { id: 'expense-settlement', name: 'Tất toán tiết kiệm' },
     { id: 'expense-gold-legacy', name: 'Đầu tư vàng' },
     { id: 'expense-gold', name: 'Vàng' },
+    { id: 'expense-securities', name: 'Đầu tư chứng khoán' },
+    { id: 'expense-securities-sale', name: 'Tiền bán chứng khoán' },
     { id: 'expense-other', name: 'Khác' },
   ],
   paymentMethods: [{ id: 'payment-transfer', name: 'Chuyển khoản' }, { id: 'payment-cash', name: 'Tiền mặt' }],
@@ -36,6 +38,14 @@ describe('mặc định giao dịch tự động', () => {
       expenseTypeId: 'expense-gold',
       paymentMethodId: 'payment-transfer',
     });
+    expect(defaults.find((item) => item.automationKey === 'securities_investment')).toMatchObject({
+      expenseTypeId: 'expense-securities',
+      paymentMethodId: 'payment-transfer',
+    });
+    expect(defaults.find((item) => item.automationKey === 'securities_sale')).toMatchObject({
+      expenseTypeId: 'expense-securities-sale',
+      paymentMethodId: 'payment-transfer',
+    });
     expect(defaults.every((item) => item.paymentMethodId === 'payment-transfer')).toBe(true);
     expect(defaults.map((item) => item.automationKey)).toEqual([
       'savings_opening',
@@ -43,6 +53,8 @@ describe('mặc định giao dịch tự động', () => {
       'savings_settlement',
       'gold_purchase',
       'gold_sale',
+      'securities_investment',
+      'securities_sale',
     ]);
   });
 
@@ -60,6 +72,6 @@ describe('mặc định giao dịch tự động', () => {
       expenseTypeId: 'expense-gold',
       paymentMethodId: 'payment-transfer',
     });
-    expect(sanitized).toHaveLength(5);
+    expect(sanitized).toHaveLength(7);
   });
 });
