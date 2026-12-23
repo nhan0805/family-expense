@@ -164,8 +164,8 @@ Supabase pg_cron
 ### New-family catalog defaults
 
 ```text
-Catalog migration seeds an initial snapshot; a family owner can promote
-their active catalogs from the Catalogs screen
+Catalog migration seeds an initial snapshot; the system template is managed
+outside the Catalogs screen
   → system catalog template tables
   → saved automatic transaction mapping template
   → create_family()/seed_family_defaults()/seed_automatic_transaction_defaults()
@@ -173,14 +173,12 @@ their active catalogs from the Catalogs screen
 ```
 
 The system catalog template is configuration rather than tenant data. It has
-RLS with no direct client table privileges and is updated only through the
-owner-guarded promotion RPC exposed from the Catalogs screen. When no
-template exists, new-family onboarding keeps using the built-in catalog
-fallback; required savings/gold codes remain present even when the source
-family has customized labels. The seven asset automatic-transaction mappings
-are stored separately by stable purpose/category codes and payment-method name;
-promoting a catalog snapshot requires all seven saved mappings to point to
-active family catalog rows.
+RLS with no direct client table privileges and is not exposed from the
+Catalogs screen. When no template exists, new-family onboarding keeps using
+the built-in catalog fallback; required savings/gold codes remain present even
+when family labels are customized. The seven asset automatic-transaction
+mappings are stored separately by stable purpose/category codes and
+payment-method name for new-family seeding.
 
 ## Core entities and relationships
 
