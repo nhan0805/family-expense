@@ -34,6 +34,7 @@ import {
   archiveSavingsAccount,
   deleteGoldAsset,
   deleteSavingsAccount,
+  deleteSecuritiesInvestment as deleteSecuritiesInvestmentApi,
   fetchAssetData,
   fetchAssetSummary,
   recordGoldSale,
@@ -86,6 +87,7 @@ import {
   archiveLocalSavingsAccount,
   deleteLocalGoldAsset,
   deleteLocalSavingsAccount,
+  deleteLocalSecuritiesInvestment,
   isLocalAssetTransaction,
   setLocalGoldBuybackPrice,
   setLocalSecuritiesCurrentValue,
@@ -216,6 +218,10 @@ export function assetError(error: unknown, en: boolean, fallback: string, operat
     return en ? 'The quantity is greater than the remaining gold.' : 'Số lượng vượt quá số vàng còn lại.';
   if (raw.includes('no_active_securities'))
     return en ? 'There is no active securities investment to update or sell.' : 'Không có khoản đầu tư chứng khoán đang hoạt động để cập nhật hoặc bán.';
+  if (raw.includes('securities_investment_not_active'))
+    return en ? 'Only an active securities investment can be deleted.' : 'Chỉ có thể xóa khoản đầu tư chứng khoán đang hoạt động.';
+  if (raw.includes('securities_investment_not_found') || raw.includes('securities_asset_not_found'))
+    return en ? 'This securities investment no longer exists.' : 'Khoản đầu tư chứng khoán này không còn tồn tại.';
   if (raw.includes('settlement_must_match_balance'))
     return en ? 'Settlement amount must equal the current savings balance.' : 'Số tiền tất toán phải bằng đúng số dư hiện tại của sổ.';
   if (raw.includes('asset_has_sales'))
@@ -853,6 +859,40 @@ export function Assets() {
     }
   };
 
+  const deleteSecuritiesInvestment = async (investment: SecuritiesInvestment) => {
+    if (investment.status !== 'active') return;
+    if (!await askConfirm({
+      title: en ? 'Delete this securities investment?' : 'Xóa khoản đầu tư chứng khoán này?',
+      description: en
+        ? 'The linked cash-out transaction will also be deleted. This cannot be undone.'
+        : 'Giao dịch chi tiền tự động liên kết cũng sẽ bị xóa. Thao tác này không thể hoàn tác.',
+      confirmLabel: en ? 'Delete investment' : 'Xóa khoản đầu tư',
+      danger: true,
+    })) return;
+    if (isSupabaseConfigured && !online) {
+      notify(en ? 'Reconnect before deleting.' : 'Hãy kết nối lại trước khi xóa.', 'error');
+      return;
+    }
+    setBusy(investment.id);
+    try {
+      let linkedTransactionId = investment.transactionId;
+      if (isSupabaseConfigured) {
+        await deleteSecuritiesInvestmentApi(familyId, investment.id);
+      } else {
+        const result = deleteLocalSecuritiesInvestment(familyId, investment.id);
+        linkedTransactionId = result.transactionId;
+        setTransactions((items) => linkedTransactionId ? items.filter((item) => item.id !== linkedTransactionId) : items);
+      }
+      await refreshRelated();
+      notify(en ? 'Securities investment deleted.' : 'Đã xóa khoản đầu tư chứng khoán.');
+    } catch (error) {
+      reportClientError(error, 'mutation');
+      notify(assetError(error, en, en ? 'Could not delete the securities investment.' : 'Không thể xóa khoản đầu tư chứng khoán.'), 'error');
+    } finally {
+      setBusy('');
+    }
+  };
+
   const saveSettlement = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!settlementEditor) return;
@@ -1301,7 +1341,7 @@ export function Assets() {
           <p className="font-semibold">{en ? 'How this is counted' : 'Cách tính'}</p>
           <p className="mt-1 text-gray-600 dark:text-gray-300">{en ? 'Invested value is the total of active deposits. Current value is the number you enter. Selling uses the actual sale proceeds and calculates realized P/L against the active invested value. Only entries created from this screen update the portfolio; manual transactions are not synced automatically.' : 'Giá trị đầu tư là tổng các lần nộp đang hoạt động. Giá trị hiện tại do bạn tự nhập. Khi bán, hệ thống dùng số tiền bán thực tế để tính lãi/lỗ so với tổng giá trị đầu tư đang hoạt động. Chỉ thao tác tạo từ màn hình này mới cập nhật danh mục; giao dịch thủ công không tự đồng bộ.'}</p>
         </div>
-        {securitiesInvestments.length > 0 ? <SecuritiesInvestmentHistory investments={securitiesInvestments} en={en} /> : <EmptyState title={en ? 'No securities investments yet' : 'Chưa có khoản đầu tư chứng khoán'} description={en ? 'Add the first deposit to start tracking investment value by date.' : 'Thêm lần nộp đầu tiên để bắt đầu theo dõi giá trị đầu tư theo ngày.'} action={canManage ? <button type="button" className="btn-secondary asset-add-button asset-add-securities inline-flex items-center gap-2" onClick={() => openSecuritiesInvestmentEditor()}><Plus size={16} aria-hidden="true" />{en ? 'Add investment' : 'Thêm lần đầu tư'}</button> : undefined} />}
+        {securitiesInvestments.length > 0 ? <SecuritiesInvestmentHistory investments={securitiesInvestments} canManage={canManage} busy={busy} en={en} onDelete={(investment) => void deleteSecuritiesInvestment(investment)} /> : <EmptyState title={en ? 'No securities investments yet' : 'Chưa có khoản đầu tư chứng khoán'} description={en ? 'Add the first deposit to start tracking investment value by date.' : 'Thêm lần nộp đầu tiên để bắt đầu theo dõi giá trị đầu tư theo ngày.'} action={canManage ? <button type="button" className="btn-secondary asset-add-button asset-add-securities inline-flex items-center gap-2" onClick={() => openSecuritiesInvestmentEditor()}><Plus size={16} aria-hidden="true" />{en ? 'Add investment' : 'Thêm lần đầu tư'}</button> : undefined} />}
         {securitiesSales.length > 0 && <SecuritiesSaleHistory sales={securitiesSales} en={en} />}
       </section>
     </div>
@@ -1650,9 +1690,9 @@ function SecuritiesSaleForm({ editor, setEditor, onSubmit, onCancel, paymentMeth
   );
 }
 
-function SecuritiesInvestmentHistory({ investments, en }: { investments: SecuritiesInvestment[]; en: boolean }) {
+function SecuritiesInvestmentHistory({ investments, canManage, busy, en, onDelete }: { investments: SecuritiesInvestment[]; canManage: boolean; busy: string; en: boolean; onDelete: (investment: SecuritiesInvestment) => void }) {
   const sorted = [...investments].sort((a, b) => b.investmentDate.localeCompare(a.investmentDate));
-  return <details open className="border-t border-black/10 dark:border-white/10"><summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 p-4 font-bold [&::-webkit-details-marker]:hidden"><span>{en ? 'Investment history' : 'Lịch sử đầu tư'} ({investments.length})</span><ChevronDown size={18} aria-hidden="true" /></summary><div className="divide-y divide-black/10 border-t border-black/10 text-sm dark:divide-white/10">{sorted.map((investment) => <div key={investment.id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5"><div className="min-w-0 flex-1"><p className="break-words font-semibold">{formatDateOnlyVi(investment.investmentDate)} · {formatVnd(investment.amount)}</p><p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{investment.status === 'active' ? (en ? 'Active investment' : 'Đang đầu tư') : (en ? 'Closed after sale' : 'Đã đóng sau khi bán')}{investment.note ? ` · ${investment.note}` : ''}</p></div><span className={`ui-chip ${investment.status === 'active' ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300' : ''}`}>{investment.status === 'active' ? (en ? 'Active' : 'Đang giữ') : (en ? 'Sold' : 'Đã bán')}</span></div>)}</div></details>;
+  return <details open className="border-t border-black/10 dark:border-white/10"><summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 p-4 font-bold [&::-webkit-details-marker]:hidden"><span>{en ? 'Investment history' : 'Lịch sử đầu tư'} ({investments.length})</span><ChevronDown size={18} aria-hidden="true" /></summary><div className="divide-y divide-black/10 border-t border-black/10 text-sm dark:divide-white/10">{sorted.map((investment) => <div key={investment.id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:px-5"><div className="min-w-0 flex-1"><p className="break-words font-semibold">{formatDateOnlyVi(investment.investmentDate)} · {formatVnd(investment.amount)}</p><p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{investment.status === 'active' ? (en ? 'Active investment' : 'Đang đầu tư') : (en ? 'Closed after sale' : 'Đã đóng sau khi bán')}{investment.note ? ` · ${investment.note}` : ''}</p></div><span className={`ui-chip ${investment.status === 'active' ? 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300' : ''}`}>{investment.status === 'active' ? (en ? 'Active' : 'Đang giữ') : (en ? 'Sold' : 'Đã bán')}</span>{canManage && investment.status === 'active' && <button type="button" className="icon-button text-rose-600 dark:text-rose-300" aria-label={en ? 'Delete investment' : 'Xóa khoản đầu tư'} title={en ? 'Delete investment' : 'Xóa khoản đầu tư'} disabled={Boolean(busy)} onClick={() => onDelete(investment)}>{busy === investment.id ? <LoaderCircle size={17} className="animate-spin" aria-hidden="true" /> : <Trash2 size={17} aria-hidden="true" />}</button>}</div>)}</div></details>;
 }
 
 function SecuritiesSaleHistory({ sales, en }: { sales: SecuritiesSale[]; en: boolean }) {

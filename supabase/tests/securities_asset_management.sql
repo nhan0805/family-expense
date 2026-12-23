@@ -1,5 +1,5 @@
 begin;
-select plan(14);
+select plan(16);
 
 select ok(
   exists(select 1 from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relname = 'securities_assets' and c.relrowsecurity),
@@ -26,15 +26,22 @@ select ok(
   'automatic mappings include securities operations'
 );
 select has_function('public', 'record_securities_investment', array['uuid','date','numeric','uuid','text'], 'securities investment RPC exists');
+select has_function('public', 'delete_securities_investment', array['uuid','uuid'], 'securities investment delete RPC exists');
 select has_function('public', 'update_securities_current_value', array['uuid','numeric','text'], 'securities current value RPC exists');
 select has_function('public', 'record_securities_sale', array['uuid','date','numeric','uuid','text'], 'securities sale RPC exists');
 select ok(
   (select count(*) from pg_proc where prosecdef and oid in (
     'public.record_securities_investment(uuid,date,numeric,uuid,text)'::regprocedure,
+    'public.delete_securities_investment(uuid,uuid)'::regprocedure,
     'public.update_securities_current_value(uuid,numeric,text)'::regprocedure,
     'public.record_securities_sale(uuid,date,numeric,uuid,text)'::regprocedure
-  )) = 3,
+  )) = 4,
   'securities mutations use security definer'
+);
+select ok(
+  pg_get_functiondef('public.delete_securities_investment(uuid,uuid)'::regprocedure) ilike '%SECURITIES_INVESTMENT_NOT_ACTIVE%'
+  and pg_get_functiondef('public.delete_securities_investment(uuid,uuid)'::regprocedure) ilike '%asset:securities:investment:%',
+  'securities investment deletion only removes active linked cash transactions'
 );
 select ok(
   pg_get_functiondef('public.record_securities_investment(uuid,date,numeric,uuid,text)'::regprocedure) ilike '%asset:securities:investment:%'

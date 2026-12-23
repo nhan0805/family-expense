@@ -630,6 +630,38 @@ export function recordLocalSecuritiesInvestment(
   return { asset, investment };
 }
 
+export function deleteLocalSecuritiesInvestment(
+  familyId: string,
+  investmentId: string,
+): { asset: SecuritiesAsset; investment: SecuritiesInvestment; transactionId: string | null } {
+  const assetKey = localStorageKey(familyId, 'securities-assets');
+  const asset = readStored(assetKey, isSecuritiesAsset)[0];
+  if (!asset) throw new Error('SECURITIES_ASSET_NOT_FOUND');
+
+  const investmentKey = localStorageKey(familyId, 'securities-investments');
+  const investments = readStored(investmentKey, isSecuritiesInvestment);
+  const investment = investments.find((item) => item.id === investmentId);
+  if (!investment) throw new Error('SECURITIES_INVESTMENT_NOT_FOUND');
+  if (investment.status !== 'active') throw new Error('SECURITIES_INVESTMENT_NOT_ACTIVE');
+
+  const remainingInvestments = investments.filter((item) => item.id !== investmentId);
+  const hasActiveInvestments = remainingInvestments.some((item) => item.status === 'active');
+  const updatedAt = new Date().toISOString();
+  const nextAsset: SecuritiesAsset = hasActiveInvestments
+    ? { ...asset, updatedAt }
+    : {
+        ...asset,
+        currentValue: 0,
+        status: 'closed',
+        closedAt: updatedAt,
+        updatedAt,
+      };
+
+  saveStored(investmentKey, remainingInvestments);
+  saveStored(assetKey, [nextAsset]);
+  return { asset: nextAsset, investment, transactionId: investment.transactionId };
+}
+
 export function setLocalSecuritiesCurrentValue(
   familyId: string,
   input: SecuritiesCurrentValueInput,

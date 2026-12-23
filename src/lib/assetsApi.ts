@@ -438,6 +438,15 @@ export async function recordSecuritiesInvestment(
   return data;
 }
 
+export async function deleteSecuritiesInvestment(familyId: string, investmentId: string) {
+  const { data, error } = await supabase.rpc('delete_securities_investment', {
+    p_family_id: familyId,
+    p_investment_id: investmentId,
+  });
+  if (error) throw error;
+  return data;
+}
+
 export async function updateSecuritiesCurrentValue(
   familyId: string,
   input: SecuritiesCurrentValueInput,
