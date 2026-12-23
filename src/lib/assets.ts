@@ -22,8 +22,14 @@ export const savingsStatuses = ['active', 'closed', 'archived'] as const;
 export type SavingsStatus = (typeof savingsStatuses)[number];
 export const goldStatuses = ['active', 'sold', 'archived'] as const;
 export type GoldStatus = (typeof goldStatuses)[number];
+export const securitiesAssetStatuses = ['active', 'closed'] as const;
+export type SecuritiesAssetStatus = (typeof securitiesAssetStatuses)[number];
+export const securitiesInvestmentStatuses = ['active', 'sold'] as const;
+export type SecuritiesInvestmentStatus = (typeof securitiesInvestmentStatuses)[number];
 
 const positiveAmount = z.number().finite().positive().max(999_999_999_999_999);
+const nonNegativeAmount = z.number().finite().nonnegative().int().max(999_999_999_999_999);
+const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Vui lòng chọn ngày');
 
 export const savingsAccountInputSchema = z
   .object({
@@ -81,6 +87,28 @@ export const goldSaleInputSchema = z.object({
 export type GoldSaleInput = z.infer<typeof goldSaleInputSchema>;
 
 export const goldBuybackPriceInputSchema = z.number().finite().int().positive().max(999_999_999_999).nullable();
+
+export const securitiesInvestmentInputSchema = z.object({
+  investmentDate: dateOnly,
+  amount: positiveAmount,
+  paymentMethodId: z.string().nullable().optional(),
+  note: z.string().trim().max(500).optional(),
+});
+export type SecuritiesInvestmentInput = z.infer<typeof securitiesInvestmentInputSchema>;
+
+export const securitiesCurrentValueInputSchema = z.object({
+  currentValue: nonNegativeAmount,
+  note: z.string().trim().max(500).optional(),
+});
+export type SecuritiesCurrentValueInput = z.infer<typeof securitiesCurrentValueInputSchema>;
+
+export const securitiesSaleInputSchema = z.object({
+  saleDate: dateOnly,
+  saleValue: positiveAmount,
+  paymentMethodId: z.string().nullable().optional(),
+  note: z.string().trim().max(500).optional(),
+});
+export type SecuritiesSaleInput = z.infer<typeof securitiesSaleInputSchema>;
 
 export type SavingsAccount = {
   id: string;
@@ -159,12 +187,63 @@ export type GoldHoldingSummary = {
   unrealizedPnl: number | null;
 };
 
+export type SecuritiesAsset = {
+  id: string;
+  familyId: string;
+  currentValue: number;
+  status: SecuritiesAssetStatus;
+  note: string | null;
+  createdBy?: string;
+  updatedBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  closedAt?: string | null;
+};
+
+export type SecuritiesInvestment = {
+  id: string;
+  familyId: string;
+  securitiesAssetId: string;
+  investmentDate: string;
+  amount: number;
+  status: SecuritiesInvestmentStatus;
+  transactionId: string | null;
+  note: string | null;
+  createdBy?: string;
+  createdAt?: string;
+  soldAt?: string | null;
+};
+
+export type SecuritiesSale = {
+  id: string;
+  familyId: string;
+  securitiesAssetId: string;
+  saleDate: string;
+  investedValue: number;
+  saleValue: number;
+  realizedPnl: number;
+  currentValueBefore: number;
+  transactionId: string | null;
+  note: string | null;
+  createdBy?: string;
+  createdAt?: string;
+};
+
+export type SecuritiesHoldingSummary = {
+  investedValue: number;
+  currentValue: number;
+  unrealizedPnl: number;
+};
+
 export type AssetData = {
   savingsAccounts: SavingsAccount[];
   savingsMovements: SavingsMovement[];
   goldAssets: GoldAsset[];
   goldSales: GoldSale[];
   goldBuybackPricePerChi: number | null;
+  securitiesAsset: SecuritiesAsset | null;
+  securitiesInvestments: SecuritiesInvestment[];
+  securitiesSales: SecuritiesSale[];
 };
 
 export type AssetSummary = {
@@ -177,8 +256,16 @@ export type AssetSummary = {
   goldCount: number;
   goldMissingEstimateCount: number;
   goldBuybackPricePerChi: number | null;
+  securitiesInvested: number;
+  securitiesCurrentValue: number;
+  securitiesPnl: number;
+  securitiesInvestmentCount: number;
+  securitiesSaleCount: number;
   savings: SavingsAccount[];
   gold: GoldAsset[];
+  securitiesAsset: SecuritiesAsset | null;
+  securitiesInvestments: SecuritiesInvestment[];
+  securitiesSales: SecuritiesSale[];
 };
 
 export const canManageAssets = (role: 'owner' | 'member' | null | undefined) =>
@@ -300,6 +387,45 @@ const isGoldSale = (value: unknown): value is GoldSale => {
   );
 };
 
+const isSecuritiesAsset = (value: unknown): value is SecuritiesAsset => {
+  if (!isObject(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    typeof value.familyId === 'string' &&
+    typeof value.currentValue === 'number' &&
+    Number.isFinite(value.currentValue) &&
+    securitiesAssetStatuses.includes(value.status as SecuritiesAssetStatus)
+  );
+};
+
+const isSecuritiesInvestment = (value: unknown): value is SecuritiesInvestment => {
+  if (!isObject(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    typeof value.familyId === 'string' &&
+    typeof value.securitiesAssetId === 'string' &&
+    typeof value.investmentDate === 'string' &&
+    typeof value.amount === 'number' &&
+    Number.isFinite(value.amount) &&
+    securitiesInvestmentStatuses.includes(value.status as SecuritiesInvestmentStatus) &&
+    (value.transactionId === null || typeof value.transactionId === 'string')
+  );
+};
+
+const isSecuritiesSale = (value: unknown): value is SecuritiesSale => {
+  if (!isObject(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    typeof value.familyId === 'string' &&
+    typeof value.securitiesAssetId === 'string' &&
+    typeof value.saleDate === 'string' &&
+    typeof value.investedValue === 'number' &&
+    typeof value.saleValue === 'number' &&
+    typeof value.realizedPnl === 'number' &&
+    typeof value.currentValueBefore === 'number'
+  );
+};
+
 const saveStored = <T>(key: string, values: T[]) => {
   if (typeof window !== 'undefined') window.localStorage.setItem(key, JSON.stringify(values));
 };
@@ -315,6 +441,9 @@ export function getLocalAssetData(familyId: string): AssetData {
     goldAssets: storedGoldAssets.map((asset) => ({ ...asset, estimatedSellPricePerChi: goldBuybackPricePerChi })),
     goldSales: readStored(localStorageKey(familyId, 'gold-sales'), isGoldSale),
     goldBuybackPricePerChi,
+    securitiesAsset: readStored(localStorageKey(familyId, 'securities-assets'), isSecuritiesAsset)[0] || null,
+    securitiesInvestments: readStored(localStorageKey(familyId, 'securities-investments'), isSecuritiesInvestment),
+    securitiesSales: readStored(localStorageKey(familyId, 'securities-sales'), isSecuritiesSale),
   };
 }
 
@@ -425,7 +554,7 @@ export const makeLocalAssetTransaction = (input: LocalAssetTransactionInput): Tr
   deletedAt: null,
 });
 
-export type LocalAssetKind = 'savings' | 'gold';
+export type LocalAssetKind = 'savings' | 'gold' | 'securities';
 
 export const assetTransactionReferencePrefix = (kind: LocalAssetKind, assetId: string) =>
   `asset:${kind}:${assetId}:`;
@@ -436,6 +565,137 @@ export const isLocalAssetTransaction = (
   assetId: string,
 ) => transaction.source === 'asset'
   && transaction.sourceReference?.startsWith(assetTransactionReferencePrefix(kind, assetId)) === true;
+
+const securitiesAssetId = (familyId: string, asset?: SecuritiesAsset | null) =>
+  asset?.id || `local-securities-${familyId}`;
+
+export const summarizeSecuritiesHoldings = (
+  asset: Pick<SecuritiesAsset, 'currentValue' | 'status'> | null | undefined,
+  investments: Array<Pick<SecuritiesInvestment, 'amount' | 'status'>>,
+): SecuritiesHoldingSummary => {
+  const investedValue = Math.round(investments
+    .filter((investment) => investment.status === 'active')
+    .reduce((total, investment) => total + investment.amount, 0));
+  const currentValue = asset?.status === 'active' ? Math.round(asset.currentValue) : 0;
+  return {
+    investedValue,
+    currentValue,
+    unrealizedPnl: currentValue - investedValue,
+  };
+};
+
+export function recordLocalSecuritiesInvestment(
+  familyId: string,
+  input: SecuritiesInvestmentInput,
+  transactionId?: string | null,
+  investmentId?: string,
+): { asset: SecuritiesAsset; investment: SecuritiesInvestment } {
+  const assetKey = localStorageKey(familyId, 'securities-assets');
+  const assets = readStored(assetKey, isSecuritiesAsset);
+  const current = assets[0];
+  const asset: SecuritiesAsset = current
+    ? {
+        ...current,
+        status: 'active',
+        closedAt: null,
+        updatedAt: new Date().toISOString(),
+      }
+    : {
+        id: securitiesAssetId(familyId),
+        familyId,
+        currentValue: 0,
+        status: 'active',
+        note: null,
+        createdBy: 'local-user',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+  const investment: SecuritiesInvestment = {
+    id: investmentId || localId('securities-investment'),
+    familyId,
+    securitiesAssetId: asset.id,
+    investmentDate: input.investmentDate,
+    amount: input.amount,
+    status: 'active',
+    transactionId: transactionId || null,
+    note: input.note?.trim() || null,
+    createdBy: 'local-user',
+    createdAt: new Date().toISOString(),
+  };
+  saveStored(assetKey, [asset]);
+  saveStored(localStorageKey(familyId, 'securities-investments'), [
+    ...readStored(localStorageKey(familyId, 'securities-investments'), isSecuritiesInvestment),
+    investment,
+  ]);
+  return { asset, investment };
+}
+
+export function setLocalSecuritiesCurrentValue(
+  familyId: string,
+  input: SecuritiesCurrentValueInput,
+): SecuritiesAsset {
+  const assetKey = localStorageKey(familyId, 'securities-assets');
+  const assets = readStored(assetKey, isSecuritiesAsset);
+  const current = assets[0];
+  const investments = readStored(localStorageKey(familyId, 'securities-investments'), isSecuritiesInvestment);
+  if (!current || !investments.some((investment) => investment.status === 'active')) throw new Error('NO_ACTIVE_SECURITIES');
+  const next: SecuritiesAsset = {
+    ...current,
+    currentValue: input.currentValue,
+    note: input.note?.trim() || current.note,
+    status: 'active',
+    updatedAt: new Date().toISOString(),
+  };
+  saveStored(assetKey, [next]);
+  return next;
+}
+
+export function recordLocalSecuritiesSale(
+  familyId: string,
+  input: SecuritiesSaleInput,
+  transactionId?: string | null,
+  saleId?: string,
+): { asset: SecuritiesAsset; sale: SecuritiesSale } {
+  const assetKey = localStorageKey(familyId, 'securities-assets');
+  const assets = readStored(assetKey, isSecuritiesAsset);
+  const current = assets[0];
+  const investmentKey = localStorageKey(familyId, 'securities-investments');
+  const investments = readStored(investmentKey, isSecuritiesInvestment);
+  const activeInvestments = investments.filter((investment) => investment.status === 'active');
+  if (!current || !activeInvestments.length) throw new Error('NO_ACTIVE_SECURITIES');
+  const investedValue = activeInvestments.reduce((total, investment) => total + investment.amount, 0);
+  const sale: SecuritiesSale = {
+    id: saleId || localId('securities-sale'),
+    familyId,
+    securitiesAssetId: current.id,
+    saleDate: input.saleDate,
+    investedValue,
+    saleValue: input.saleValue,
+    realizedPnl: input.saleValue - investedValue,
+    currentValueBefore: current.currentValue,
+    transactionId: transactionId || null,
+    note: input.note?.trim() || null,
+    createdBy: 'local-user',
+    createdAt: new Date().toISOString(),
+  };
+  const soldAt = new Date().toISOString();
+  saveStored(investmentKey, investments.map((investment) => investment.status === 'active'
+    ? { ...investment, status: 'sold' as const, soldAt }
+    : investment));
+  const nextAsset: SecuritiesAsset = {
+    ...current,
+    currentValue: 0,
+    status: 'closed',
+    closedAt: soldAt,
+    updatedAt: soldAt,
+  };
+  saveStored(assetKey, [nextAsset]);
+  saveStored(localStorageKey(familyId, 'securities-sales'), [
+    ...readStored(localStorageKey(familyId, 'securities-sales'), isSecuritiesSale),
+    sale,
+  ]);
+  return { asset: nextAsset, sale };
+}
 
 export function upsertLocalSavingsAccount(
   familyId: string,
@@ -849,6 +1109,7 @@ export function buildLocalAssetSummary(familyId: string, transactions: Transacti
   const actualTransactions = transactions.filter((item) => !item.deletedAt && item.status === 'Thực tế');
   const netCash = actualTransactions.reduce((total, item) => total + (item.transactionType === 'Thu nhập' ? item.amount : -item.amount), 0);
   const goldSummary = summarizeGoldHoldings(gold, data.goldBuybackPricePerChi);
+  const securitiesSummary = summarizeSecuritiesHoldings(data.securitiesAsset, data.securitiesInvestments);
   return {
     netCash,
     savingsTotal: savings.reduce((total, item) => total + item.currentBalance, 0),
@@ -859,7 +1120,15 @@ export function buildLocalAssetSummary(familyId: string, transactions: Transacti
     goldCount: gold.length,
     goldMissingEstimateCount: gold.filter((item) => item.estimatedSellPricePerChi === null).length,
     goldBuybackPricePerChi: data.goldBuybackPricePerChi,
+    securitiesInvested: securitiesSummary.investedValue,
+    securitiesCurrentValue: securitiesSummary.currentValue,
+    securitiesPnl: securitiesSummary.unrealizedPnl,
+    securitiesInvestmentCount: data.securitiesInvestments.filter((item) => item.status === 'active').length,
+    securitiesSaleCount: data.securitiesSales.length,
     savings,
     gold,
+    securitiesAsset: data.securitiesAsset,
+    securitiesInvestments: data.securitiesInvestments,
+    securitiesSales: data.securitiesSales,
   };
 }

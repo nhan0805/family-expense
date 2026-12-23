@@ -23,6 +23,8 @@ const catalogs = {
     { id: 'expense-settlement', name: 'Tất toán tiết kiệm' },
     { id: 'expense-gold-legacy', name: 'Đầu tư vàng' },
     { id: 'expense-gold', name: 'Vàng' },
+    { id: 'expense-securities', name: 'Đầu tư chứng khoán' },
+    { id: 'expense-securities-sale', name: 'Tiền bán chứng khoán' },
     { id: 'expense-other', name: 'Khác' },
   ],
   paymentMethods: [
@@ -62,6 +64,8 @@ describe('cấu hình giao dịch tự động', () => {
     expect(screen.getByLabelText('Mục đích', { selector: '#gold_sale-purpose' })).toHaveValue('purpose-investment');
     expect(screen.getByLabelText('Danh mục', { selector: '#gold_purchase-expense-type' })).toHaveValue('expense-gold');
     expect(screen.getByLabelText('Danh mục', { selector: '#savings_interest-expense-type' })).toHaveValue('expense-interest');
+    expect(screen.getByLabelText('Danh mục', { selector: '#securities_investment-expense-type' })).toHaveValue('expense-securities');
+    expect(screen.getByLabelText('Danh mục', { selector: '#securities_sale-expense-type' })).toHaveValue('expense-securities-sale');
     expect(screen.getByLabelText('Phương thức thanh toán', { selector: '#gold_sale-payment-method' })).toHaveValue('payment-bank');
     expect(screen.queryByRole('heading', { name: 'Rút tiền tiết kiệm' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Phí sổ tiết kiệm' })).not.toBeInTheDocument();

@@ -1,4 +1,4 @@
-import { Crown, Landmark, LockKeyhole, RotateCcw, Save, Settings2, TrendingUp, WalletCards } from 'lucide-react';
+import { ChartCandlestick, Crown, Landmark, LockKeyhole, RotateCcw, Save, Settings2, TrendingUp, WalletCards } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState, type ComponentType, type FormEvent } from 'react';
 import { PageSkeleton } from '../components/AsyncStates';
@@ -34,6 +34,12 @@ const groups: Array<{ titleVi: string; titleEn: string; icon: ComponentType<{ si
     titleEn: 'Gold',
     icon: Crown,
     keys: ['gold_purchase', 'gold_sale'],
+  },
+  {
+    titleVi: 'Chứng khoán',
+    titleEn: 'Securities',
+    icon: ChartCandlestick,
+    keys: ['securities_investment', 'securities_sale'],
   },
 ];
 
@@ -143,7 +149,7 @@ export function AutomaticTransactionSettings() {
   const reset = async () => {
     if (!canEdit || !await askConfirm({
       title: en ? 'Restore automatic transaction defaults?' : 'Khôi phục cấu hình giao dịch tự động?',
-      description: en ? 'Your family choices will be replaced by the system mapping for savings and gold transactions.' : 'Các lựa chọn của gia đình sẽ được thay bằng cấu hình hệ thống cho giao dịch sổ tiết kiệm và vàng.',
+      description: en ? 'Your family choices will be replaced by the system mapping for savings, gold and securities transactions.' : 'Các lựa chọn của gia đình sẽ được thay bằng cấu hình hệ thống cho giao dịch sổ tiết kiệm, vàng và chứng khoán.',
       confirmLabel: en ? 'Restore defaults' : 'Khôi phục mặc định',
     })) return;
     await persist(systemDefaults, true);
@@ -162,7 +168,7 @@ export function AutomaticTransactionSettings() {
         <div>
           <p className="page-kicker"><Settings2 size={16} aria-hidden="true" />{en ? 'Automatic transactions' : 'Giao dịch tự động'}</p>
           <h1 id="automatic-transaction-settings-title" className="page-title">{en ? 'Automatic transaction defaults' : 'Mặc định giao dịch tự động'}</h1>
-          <p className="page-subtitle">{en ? 'Choose the purpose, category and payment method for new transactions created by savings and gold workflows.' : 'Chọn mục đích, danh mục và phương thức thanh toán cho giao dịch mới được tạo từ sổ tiết kiệm và vàng.'}</p>
+          <p className="page-subtitle">{en ? 'Choose the purpose, category and payment method for new transactions created by asset workflows.' : 'Chọn mục đích, danh mục và phương thức thanh toán cho giao dịch mới được tạo từ các luồng tài sản.'}</p>
         </div>
         <span className={`inline-flex min-h-11 items-center gap-2 self-start rounded-xl px-3 py-2 text-sm font-semibold ${hasSavedDefaults ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200' : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200'}`}>
           {hasSavedDefaults ? <TrendingUp size={17} aria-hidden="true" /> : <Settings2 size={17} aria-hidden="true" />}
@@ -183,7 +189,7 @@ export function AutomaticTransactionSettings() {
               const labels = automaticTransactionLabels[automationKey];
               return <div key={automationKey} className="rounded-xl bg-black/[.025] p-3 dark:bg-white/[.04]">
                 <div className="flex items-start gap-3">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--primary-soft)] text-[var(--primary)]" aria-hidden="true">{automationKey.includes('gold') ? <Crown size={17} /> : automationKey === 'savings_interest' ? <TrendingUp size={17} /> : automationKey === 'savings_opening' ? <WalletCards size={17} /> : <Landmark size={17} />}</span>
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--primary-soft)] text-[var(--primary)]" aria-hidden="true">{automationKey.includes('gold') ? <Crown size={17} /> : automationKey.includes('securities') ? <ChartCandlestick size={17} /> : automationKey === 'savings_interest' ? <TrendingUp size={17} /> : automationKey === 'savings_opening' ? <WalletCards size={17} /> : <Landmark size={17} />}</span>
                   <div className="min-w-0"><h3 className="font-bold">{en ? labels.en : labels.vi}</h3><p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{en ? labels.descriptionEn : labels.descriptionVi}</p></div>
                 </div>
                 <div className="mt-3 grid gap-3 md:grid-cols-3 [&_.label]:mb-1 [&_.label]:leading-tight">

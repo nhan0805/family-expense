@@ -283,6 +283,20 @@ describe('Tài sản', () => {
     expect(within(header!).getByRole('button', { name: 'Thêm vàng' })).toHaveClass('asset-add-button', 'asset-add-gold');
   });
 
+  it('hiển thị tab chứng khoán và form nộp tiền theo ngày', () => {
+    renderAssets([]);
+    fireEvent.click(screen.getByRole('tab', { name: 'Chứng khoán' }));
+
+    const panel = document.getElementById('assets-panel-securities')!;
+    expect(within(panel).getByText('Giá trị đầu tư')).toBeInTheDocument();
+    expect(within(panel).getByText('Giá trị hiện tại')).toBeInTheDocument();
+    fireEvent.click(within(panel).getAllByText('Thêm lần đầu tư')[0]!);
+
+    expect(screen.getByLabelText('Ngày đầu tư')).toBeInTheDocument();
+    expect(screen.getByText('Số tiền đầu tư (VND)')).toBeInTheDocument();
+    expect(within(panel).getByText(/giao dịch thủ công không tự đồng bộ/)).toBeInTheDocument();
+  });
+
   it('căn đều hai nút thao tác vàng', () => {
     localStorage.setItem(`family-expense:gold-assets:${familyId}`, JSON.stringify([goldAsset]));
     renderAssets([]);

@@ -18,8 +18,14 @@ import {
   restoreLocalGoldSale,
   recordLocalSavingsMovement,
   recordLocalGoldSale,
+  recordLocalSecuritiesInvestment,
+  recordLocalSecuritiesSale,
   settleLocalSavingsAccount,
+  setLocalSecuritiesCurrentValue,
   summarizeGoldHoldings,
+  securitiesCurrentValueInputSchema,
+  securitiesInvestmentInputSchema,
+  securitiesSaleInputSchema,
   savingsAccountInputSchema,
   savingsMovementInputSchema,
   savingsSettlementInputSchema,
@@ -352,6 +358,47 @@ describe('asset domain', () => {
       'settlement',
       'interest',
     ]);
+  });
+
+  it('tracks dated securities deposits, manual current value and realized loss on sale', () => {
+    const familyId = 'family-securities';
+    const first = securitiesInvestmentInputSchema.parse({
+      investmentDate: '2026-01-01',
+      amount: 50_000_000,
+      paymentMethodId: 'bank',
+      note: 'Lần 1',
+    });
+    const second = securitiesInvestmentInputSchema.parse({
+      investmentDate: '2026-02-01',
+      amount: 100_000_000,
+      paymentMethodId: 'bank',
+    });
+
+    recordLocalSecuritiesInvestment(familyId, first, 'tx-invest-1', 'invest-1');
+    recordLocalSecuritiesInvestment(familyId, second, 'tx-invest-2', 'invest-2');
+    expect(buildLocalAssetSummary(familyId, []).securitiesInvested).toBe(150_000_000);
+    expect(buildLocalAssetSummary(familyId, []).securitiesCurrentValue).toBe(0);
+
+    setLocalSecuritiesCurrentValue(familyId, securitiesCurrentValueInputSchema.parse({ currentValue: 160_000_000 }));
+    expect(buildLocalAssetSummary(familyId, []).securitiesCurrentValue).toBe(160_000_000);
+    expect(buildLocalAssetSummary(familyId, []).securitiesPnl).toBe(10_000_000);
+
+    const sale = recordLocalSecuritiesSale(familyId, securitiesSaleInputSchema.parse({
+      saleDate: '2026-03-01',
+      saleValue: 130_000_000,
+      paymentMethodId: 'bank',
+    }), 'tx-sale', 'sale-1');
+    expect(sale.sale).toMatchObject({
+      investedValue: 150_000_000,
+      saleValue: 130_000_000,
+      realizedPnl: -20_000_000,
+      currentValueBefore: 160_000_000,
+    });
+    expect(getLocalAssetData(familyId).securitiesInvestments.every((item) => item.status === 'sold')).toBe(true);
+    const closed = buildLocalAssetSummary(familyId, []);
+    expect(closed.securitiesInvested).toBe(0);
+    expect(closed.securitiesCurrentValue).toBe(0);
+    expect(closed.securitiesSales[0]).toMatchObject({ realizedPnl: -20_000_000 });
   });
 });
 

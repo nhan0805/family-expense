@@ -15,10 +15,13 @@ const mocks = vi.hoisted(() => ({
   deleteGoldAsset: vi.fn(),
   deleteSavingsAccount: vi.fn(),
   recordGoldSale: vi.fn(),
+  recordSecuritiesInvestment: vi.fn(),
+  recordSecuritiesSale: vi.fn(),
   restoreGoldSale: vi.fn(),
   recordSavingsMovement: vi.fn(),
   settleSavingsAccount: vi.fn(),
   setGoldBuybackPrice: vi.fn(),
+  updateSecuritiesCurrentValue: vi.fn(),
   upsertGoldAsset: vi.fn(),
 }));
 
@@ -37,6 +40,9 @@ const assetData = {
   goldAssets: [],
   goldSales: [],
   goldBuybackPricePerChi: null,
+  securitiesAsset: null,
+  securitiesInvestments: [],
+  securitiesSales: [],
 };
 const assetSummary = {
   netCash: 0,
@@ -48,8 +54,16 @@ const assetSummary = {
   goldCount: 0,
   goldMissingEstimateCount: 0,
   goldBuybackPricePerChi: null,
+  securitiesInvested: 0,
+  securitiesCurrentValue: 0,
+  securitiesPnl: 0,
+  securitiesInvestmentCount: 0,
+  securitiesSaleCount: 0,
   savings: [],
   gold: [],
+  securitiesAsset: null,
+  securitiesInvestments: [],
+  securitiesSales: [],
 };
 
 function renderAssets() {

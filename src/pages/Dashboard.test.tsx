@@ -223,7 +223,7 @@ describe('Dashboard', () => {
     ).toHaveLength(4);
   });
 
-  it('hiển thị tổng tài sản và lãi/lỗ ước tính cho sổ tiết kiệm và vàng', () => {
+  it('hiển thị tổng tài sản và lãi/lỗ ước tính cho sổ tiết kiệm, vàng và chứng khoán', () => {
     const familyId = 'family-assets';
     window.localStorage.setItem(`family-expense:savings-accounts:${familyId}`, JSON.stringify([{
       id: 'savings-1',
@@ -252,6 +252,23 @@ describe('Dashboard', () => {
       transactionId: null,
       note: null,
     }]));
+    window.localStorage.setItem(`family-expense:securities-assets:${familyId}`, JSON.stringify([{
+      id: 'securities-1',
+      familyId,
+      currentValue: 20_000_000,
+      status: 'active',
+      note: null,
+    }]));
+    window.localStorage.setItem(`family-expense:securities-investments:${familyId}`, JSON.stringify([{
+      id: 'securities-investment-1',
+      familyId,
+      securitiesAssetId: 'securities-1',
+      investmentDate: '2026-01-01',
+      amount: 15_000_000,
+      status: 'active',
+      transactionId: null,
+      note: null,
+    }]));
     vi.mocked(useApp).mockReturnValue({
       familyId,
       transactions: [
@@ -266,7 +283,9 @@ describe('Dashboard', () => {
 
     const snapshot = screen.getByRole('region', { name: 'Tài sản' });
     expect(within(snapshot).getByText('Tổng tài sản')).toBeInTheDocument();
-    expect(within(snapshot).getByText(/124\.000\.000/)).toBeInTheDocument();
+    expect(within(snapshot).getByText(/144\.000\.000/)).toBeInTheDocument();
+    expect(within(snapshot).getByText('Chứng khoán')).toBeInTheDocument();
+    expect(within(snapshot).getByText(/Lãi\/lỗ hiện tại \+5\.000\.000/)).toBeInTheDocument();
     expect(within(snapshot).getByText(/Lãi đến hiện tại \+2\.975\.342/)).toBeInTheDocument();
     expect(within(snapshot).getByText(/Toàn kỳ \+2\.975\.342/)).toBeInTheDocument();
     expect(within(snapshot).getByText(/Giá vốn bình quân 7\.500\.000\s*₫\/chỉ/)).toBeInTheDocument();
