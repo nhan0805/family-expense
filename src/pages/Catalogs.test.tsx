@@ -51,7 +51,9 @@ describe('Quản lý danh mục', () => {
     renderCatalogs();
 
     fireEvent.click(screen.getByRole('button', { name: 'Đặt bộ hiện tại làm mặc định' }));
-    expect(await screen.findByRole('alertdialog')).toHaveTextContent('Dùng bộ danh mục này cho gia đình mới?');
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Dùng bộ danh mục này cho gia đình mới?');
+    expect(dialog).toHaveTextContent('7 mapping giao dịch tự động');
     fireEvent.click(screen.getByRole('button', { name: 'Đặt làm mặc định' }));
 
     await waitFor(() => expect(saveCatalogDefaults).toHaveBeenCalledTimes(1));
