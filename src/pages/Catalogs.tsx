@@ -11,6 +11,7 @@ import {
   searchCatalogIcons,
 } from '../lib/catalogIcons';
 import { getCatalogDisplayName, type CatalogItem } from '../lib/domain';
+import { userFacingError } from '../lib/errorRecovery';
 import { Tabs } from '../components/ui/Primitives';
 
 type Editor = { kind: CatalogKind; id?: string } | null;
@@ -111,8 +112,11 @@ export function Catalogs() {
     let result: string | null = null;
     try {
       result = await saveCatalogDefaults();
-    } catch {
-      result = isEnglish ? 'Could not update the defaults for new families.' : 'Không thể cập nhật bộ mặc định cho gia đình mới.';
+    } catch (error) {
+      result = userFacingError(
+        error,
+        isEnglish ? 'Could not update the defaults for new families.' : 'Không thể cập nhật bộ mặc định cho gia đình mới.',
+      );
     } finally {
       setPromotingDefaults(false);
     }

@@ -60,6 +60,17 @@ describe('Quản lý danh mục', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Đã đặt bộ danh mục hiện tại làm mặc định cho gia đình mới.');
   });
 
+  it('hiển thị lỗi kết nối khi lời gọi đặt mặc định bị timeout', async () => {
+    mockedUseApp.mockReturnValue(appState('owner'));
+    saveCatalogDefaults.mockRejectedValue(new Error('SUPABASE_REQUEST_TIMEOUT'));
+    renderCatalogs();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đặt bộ hiện tại làm mặc định' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Đặt làm mặc định' }));
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Hệ thống phản hồi quá lâu'));
+  });
+
   it('cho owner thêm danh mục', async () => {
     mockedUseApp.mockReturnValue(appState('owner'));
     renderCatalogs();
