@@ -1279,6 +1279,7 @@ export function Assets() {
       {archivedGold.length > 0 && <details className="border-t border-black/10 dark:border-white/10"><summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 p-4 text-sm font-bold [&::-webkit-details-marker]:hidden"><span>{en ? 'Archived gold' : 'Vàng đã lưu trữ'} ({archivedGold.length})</span><ChevronDown size={18} aria-hidden="true" /></summary><div className="space-y-3 p-3 sm:p-4">{archivedGold.map((asset) => <GoldRow key={asset.id} asset={asset} canManage={canManage} busy={busy} en={en} onEdit={() => undefined} onDelete={() => void deleteGold(asset)} sold />)}</div></details>}
       {allGoldSales.length > 0 && <GoldSaleHistory sales={allGoldSales} canManage={canManage} busy={busy} en={en} onRestore={restoreSale} />}
     </section>
+    </div>
 
     <div id="assets-panel-securities" role="tabpanel" aria-labelledby={assetTabIds.securities} hidden={activeTab !== 'securities'} className="space-y-5">
       {securitiesInvestmentEditor && canManage && <SecuritiesInvestmentForm editor={securitiesInvestmentEditor} setEditor={setSecuritiesInvestmentEditor} onSubmit={saveSecuritiesInvestment} onCancel={closeEditors} paymentMethods={paymentMethods} busy={busy === 'securities-investment'} error={formError} en={en} />}
@@ -1303,8 +1304,6 @@ export function Assets() {
         {securitiesInvestments.length > 0 ? <SecuritiesInvestmentHistory investments={securitiesInvestments} en={en} /> : <EmptyState title={en ? 'No securities investments yet' : 'Chưa có khoản đầu tư chứng khoán'} description={en ? 'Add the first deposit to start tracking investment value by date.' : 'Thêm lần nộp đầu tiên để bắt đầu theo dõi giá trị đầu tư theo ngày.'} action={canManage ? <button type="button" className="btn-secondary asset-add-button asset-add-securities inline-flex items-center gap-2" onClick={() => openSecuritiesInvestmentEditor()}><Plus size={16} aria-hidden="true" />{en ? 'Add investment' : 'Thêm lần đầu tư'}</button> : undefined} />}
         {securitiesSales.length > 0 && <SecuritiesSaleHistory sales={securitiesSales} en={en} />}
       </section>
-    </div>
-
     </div>
   </div>;
 }

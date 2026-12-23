@@ -297,6 +297,14 @@ describe('Tài sản', () => {
     expect(within(panel).getByText(/giao dịch thủ công không tự đồng bộ/)).toBeInTheDocument();
   });
 
+  it('mở form đầu tư khi bấm nút chứng khoán ở đầu trang', () => {
+    renderAssets([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Chứng khoán' }));
+
+    expect(screen.getByRole('heading', { name: 'Thêm lần nộp tiền đầu tư' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Ngày đầu tư')).toBeInTheDocument();
+  });
+
   it('căn đều hai nút thao tác vàng', () => {
     localStorage.setItem(`family-expense:gold-assets:${familyId}`, JSON.stringify([goldAsset]));
     renderAssets([]);
