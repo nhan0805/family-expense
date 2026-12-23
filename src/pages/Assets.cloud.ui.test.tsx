@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   archiveSavingsAccount: vi.fn(),
   deleteGoldAsset: vi.fn(),
   deleteSavingsAccount: vi.fn(),
+  deleteSecuritiesInvestment: vi.fn(),
   recordGoldSale: vi.fn(),
   recordSecuritiesInvestment: vi.fn(),
   recordSecuritiesSale: vi.fn(),

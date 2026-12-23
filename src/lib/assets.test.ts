@@ -5,6 +5,7 @@ import {
   calculateSavingsMaturityDate,
   deleteLocalGoldAsset,
   deleteLocalSavingsAccount,
+  deleteLocalSecuritiesInvestment,
   expectedSavingsInterest,
   expectedSavingsInterestToDate,
   formatAssetMoneyInput,
@@ -399,6 +400,36 @@ describe('asset domain', () => {
     expect(closed.securitiesInvested).toBe(0);
     expect(closed.securitiesCurrentValue).toBe(0);
     expect(closed.securitiesSales[0]).toMatchObject({ realizedPnl: -20_000_000 });
+  });
+
+  it('deletes active securities deposits and closes the portfolio after the last one', () => {
+    const familyId = 'family-securities-delete';
+    const input = securitiesInvestmentInputSchema.parse({
+      investmentDate: '2026-01-01',
+      amount: 50_000_000,
+      paymentMethodId: 'bank',
+    });
+    const secondInput = securitiesInvestmentInputSchema.parse({
+      investmentDate: '2026-02-01',
+      amount: 100_000_000,
+      paymentMethodId: 'bank',
+    });
+
+    recordLocalSecuritiesInvestment(familyId, input, 'tx-delete-1', 'invest-delete-1');
+    recordLocalSecuritiesInvestment(familyId, secondInput, 'tx-delete-2', 'invest-delete-2');
+    setLocalSecuritiesCurrentValue(familyId, securitiesCurrentValueInputSchema.parse({ currentValue: 160_000_000 }));
+
+    const removed = deleteLocalSecuritiesInvestment(familyId, 'invest-delete-1');
+    expect(removed.transactionId).toBe('tx-delete-1');
+    expect(buildLocalAssetSummary(familyId, []).securitiesInvested).toBe(100_000_000);
+    expect(buildLocalAssetSummary(familyId, []).securitiesCurrentValue).toBe(160_000_000);
+
+    const lastRemoved = deleteLocalSecuritiesInvestment(familyId, 'invest-delete-2');
+    expect(lastRemoved.transactionId).toBe('tx-delete-2');
+    expect(lastRemoved.asset.status).toBe('closed');
+    expect(lastRemoved.asset.currentValue).toBe(0);
+    expect(buildLocalAssetSummary(familyId, []).securitiesInvested).toBe(0);
+    expect(buildLocalAssetSummary(familyId, []).securitiesCurrentValue).toBe(0);
   });
 });
 

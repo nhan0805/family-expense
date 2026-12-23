@@ -38,6 +38,23 @@ const goldAsset = {
   transactionId: 'gold-purchase-ui',
   note: null,
 };
+const securitiesAsset = {
+  id: 'securities-ui',
+  familyId,
+  currentValue: 10_000_000,
+  status: 'active' as const,
+  note: null,
+};
+const securitiesInvestment = {
+  id: 'securities-investment-ui',
+  familyId,
+  securitiesAssetId: securitiesAsset.id,
+  investmentDate: '2026-01-01',
+  amount: 10_000_000,
+  status: 'active' as const,
+  transactionId: 'securities-investment-transaction-ui',
+  note: null,
+};
 
 function renderAssets(
   transactions: Array<Record<string, unknown>>,
@@ -142,6 +159,30 @@ describe('Tài sản', () => {
     expect(update(linkedTransactions)).toEqual([linkedTransactions[2]]);
     expect(JSON.parse(localStorage.getItem(`family-expense:gold-assets:${familyId}`) || '[]')).toEqual([]);
     expect(JSON.parse(localStorage.getItem(`family-expense:gold-sales:${familyId}`) || '[]')).toEqual([]);
+  });
+
+  it('xóa lần đầu tư chứng khoán đang hoạt động cùng giao dịch chi liên kết sau khi xác nhận', async () => {
+    localStorage.setItem(`family-expense:securities-assets:${familyId}`, JSON.stringify([securitiesAsset]));
+    localStorage.setItem(`family-expense:securities-investments:${familyId}`, JSON.stringify([securitiesInvestment]));
+    const linkedTransaction = {
+      id: securitiesInvestment.transactionId,
+      source: 'asset',
+      sourceReference: `asset:securities:investment:${securitiesInvestment.id}`,
+    };
+    const { setTransactions } = renderAssets([linkedTransaction]);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Chứng khoán' }));
+    const panel = screen.getByRole('tabpanel', { name: 'Chứng khoán' });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Xóa khoản đầu tư' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Giao dịch chi tiền tự động liên kết');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa khoản đầu tư' }));
+
+    await waitFor(() => expect(setTransactions).toHaveBeenCalledTimes(1));
+    const update = setTransactions.mock.calls[0]![0] as (items: typeof linkedTransaction[]) => typeof linkedTransaction[];
+    expect(update([linkedTransaction])).toEqual([]);
+    expect(JSON.parse(localStorage.getItem(`family-expense:securities-investments:${familyId}`) || '[]')).toEqual([]);
+    expect(JSON.parse(localStorage.getItem(`family-expense:securities-assets:${familyId}`) || '[]')[0]).toMatchObject({ status: 'closed', currentValue: 0 });
   });
 
   it('dùng cấu hình giao dịch tự động đã lưu khi tạo lô vàng', async () => {

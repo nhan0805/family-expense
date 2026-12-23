@@ -223,7 +223,7 @@ describe('Dashboard', () => {
     ).toHaveLength(4);
   });
 
-  it('hiển thị tổng tài sản và lãi/lỗ ước tính cho sổ tiết kiệm, vàng và chứng khoán', () => {
+  it('hiển thị tổng tài sản và lãi/lỗ ước tính, để danh sách chi tiết ở màn hình Tài sản', () => {
     const familyId = 'family-assets';
     window.localStorage.setItem(`family-expense:savings-accounts:${familyId}`, JSON.stringify([{
       id: 'savings-1',
@@ -290,27 +290,12 @@ describe('Dashboard', () => {
     expect(within(snapshot).getByText(/Toàn kỳ \+2\.975\.342/)).toBeInTheDocument();
     expect(within(snapshot).getByText(/Giá vốn bình quân 7\.500\.000\s*₫\/chỉ/)).toBeInTheDocument();
     expect(within(snapshot).getByText(/Lãi\/lỗ ước tính \+1\.000\.000/)).toBeInTheDocument();
-    const savingsListTitle = within(snapshot).getByRole('heading', { name: 'Sổ tiết kiệm' });
-    expect(savingsListTitle.querySelector('svg')).toHaveAttribute('width', '22');
-    const goldListTitle = within(snapshot).getByRole('heading', { name: 'Vàng' });
-    expect(goldListTitle.querySelector('svg')).toHaveAttribute('width', '22');
-    expect(goldListTitle.parentElement?.parentElement).not.toHaveTextContent(/Lãi\/lỗ/);
-
-    const savingsToggle = within(snapshot).getByRole('button', { name: 'Mở danh sách sổ tiết kiệm (1)' });
-    const goldToggle = within(snapshot).getByRole('button', { name: 'Mở danh sách vàng (1)' });
-    const savingsList = document.getElementById('dashboard-savings-list');
-    const goldList = document.getElementById('dashboard-gold-list');
-    expect(savingsToggle).toHaveAttribute('aria-expanded', 'false');
-    expect(goldToggle).toHaveAttribute('aria-expanded', 'false');
-    expect(savingsList).toHaveAttribute('hidden');
-    expect(goldList).toHaveAttribute('hidden');
-
-    fireEvent.click(savingsToggle);
-    expect(within(snapshot).getByRole('button', { name: 'Thu gọn danh sách sổ tiết kiệm' })).toHaveAttribute('aria-expanded', 'true');
-    expect(savingsList).not.toHaveAttribute('hidden');
-    fireEvent.click(goldToggle);
-    expect(within(snapshot).getByRole('button', { name: 'Thu gọn danh sách vàng' })).toHaveAttribute('aria-expanded', 'true');
-    expect(goldList).not.toHaveAttribute('hidden');
+    expect(within(snapshot).queryByRole('heading', { name: 'Sổ tiết kiệm' })).not.toBeInTheDocument();
+    expect(within(snapshot).queryByRole('heading', { name: 'Vàng' })).not.toBeInTheDocument();
+    expect(within(snapshot).queryByRole('button', { name: /Mở danh sách sổ tiết kiệm/ })).not.toBeInTheDocument();
+    expect(within(snapshot).queryByRole('button', { name: /Mở danh sách vàng/ })).not.toBeInTheDocument();
+    expect(within(snapshot).queryByText('Sổ 6 tháng')).not.toBeInTheDocument();
+    expect(within(snapshot).queryByText('Ngày mua')).not.toBeInTheDocument();
   });
 
   it('để các phân tích phụ ở trạng thái đóng theo mặc định', () => {
