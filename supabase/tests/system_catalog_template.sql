@@ -1,6 +1,6 @@
 -- Structural tests for promoting one family's active catalogs to new-family defaults.
 begin;
-select plan(15);
+select plan(18);
 
 select ok(
   exists(
@@ -21,6 +21,23 @@ select ok(
       and c.relrowsecurity
   ),
   'catalog template metadata has RLS'
+);
+select ok(
+  exists(
+    select 1 from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public'
+      and c.relname = 'system_automatic_transaction_template'
+      and c.relrowsecurity
+  ),
+  'automatic transaction template has RLS'
+);
+select ok(
+  (select count(*) from information_schema.columns
+   where table_schema = 'public'
+     and table_name = 'system_automatic_transaction_template'
+     and column_name in ('automation_key','purpose_code','expense_type_code','payment_method_name')) = 4,
+  'automatic template preserves the three configured catalog references'
 );
 select ok(
   (select count(*) from information_schema.columns
@@ -44,8 +61,15 @@ select ok(
       and prosecdef
   )
   and pg_get_functiondef('public.save_system_catalog_template(uuid)'::regprocedure) ilike '%is_family_owner%'
-  and pg_get_functiondef('public.save_system_catalog_template(uuid)'::regprocedure) ilike '%system_catalog_template_items%',
+  and pg_get_functiondef('public.save_system_catalog_template(uuid)'::regprocedure) ilike '%system_catalog_template_items%'
+  and pg_get_functiondef('public.save_system_catalog_template(uuid)'::regprocedure) ilike '%system_automatic_transaction_template%',
   'owner-guarded catalog template promotion is available to the browser'
+);
+select ok(
+  not has_table_privilege('authenticated', 'public.system_automatic_transaction_template', 'SELECT')
+  and not has_table_privilege('authenticated', 'public.system_automatic_transaction_template', 'INSERT')
+  and not has_table_privilege('authenticated', 'public.system_automatic_transaction_template', 'DELETE'),
+  'clients cannot access automatic template rows directly'
 );
 select ok(
   exists(select 1 from pg_proc where oid = 'public.seed_family_defaults(uuid)'::regprocedure and prosecdef),
@@ -76,8 +100,9 @@ select ok(
 );
 select ok(
   pg_get_functiondef('public.seed_automatic_transaction_defaults(uuid)'::regprocedure) ilike '%expense_type_code%'
-  and pg_get_functiondef('public.seed_automatic_transaction_defaults(uuid)'::regprocedure) ilike '%asset-savings-interest%',
-  'automatic defaults resolve copied categories by stable code'
+  and pg_get_functiondef('public.seed_automatic_transaction_defaults(uuid)'::regprocedure) ilike '%asset-savings-interest%'
+  and pg_get_functiondef('public.seed_automatic_transaction_defaults(uuid)'::regprocedure) ilike '%system_automatic_transaction_template%',
+  'automatic defaults resolve copied categories and promoted mappings'
 );
 select ok(
   pg_get_functiondef('public.create_family(text)'::regprocedure) ilike '%seed_family_defaults%'

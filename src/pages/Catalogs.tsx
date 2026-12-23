@@ -102,8 +102,8 @@ export function Catalogs() {
     const confirmed = await askConfirm({
       title: isEnglish ? 'Use these catalogs for new families?' : 'Dùng bộ danh mục này cho gia đình mới?',
       description: isEnglish
-        ? 'Only active purposes, expense categories and payment methods will be copied. Existing families and this family will not be changed.'
-        : 'Chỉ các mục đang bật trong Mục đích, Danh mục và Phương thức thanh toán sẽ được sao chép. Gia đình hiện tại và các gia đình đã tồn tại không bị thay đổi.',
+        ? 'Active purposes, expense categories, payment methods and all saved automatic transaction mappings will be copied. Existing families and this family will not be changed.'
+        : 'Các mục đang bật trong Mục đích, Danh mục, Phương thức thanh toán cùng 7 mapping giao dịch tự động đã lưu sẽ được sao chép. Gia đình hiện tại và các gia đình đã tồn tại không bị thay đổi.',
       confirmLabel: isEnglish ? 'Set as default' : 'Đặt làm mặc định',
     });
     if (!confirmed) return;
@@ -159,7 +159,7 @@ export function Catalogs() {
           <Copy size={17} aria-hidden="true" />
           {promotingDefaults ? (isEnglish ? 'Updating…' : 'Đang cập nhật…') : (isEnglish ? 'Set current catalogs as defaults' : 'Đặt bộ hiện tại làm mặc định')}
         </button>
-        <p className="text-xs text-gray-500 dark:text-gray-400">{isEnglish ? 'Used when a new family is created.' : 'Áp dụng khi tạo gia đình mới.'}</p>
+        <p className="text-xs text-gray-500 dark:text-gray-400">{isEnglish ? 'Used when a new family is created, including its automatic transaction setup.' : 'Áp dụng khi tạo gia đình mới, gồm cả cấu hình giao dịch tự động.'}</p>
       </div>}
     </div>
     <Tabs
