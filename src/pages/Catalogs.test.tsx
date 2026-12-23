@@ -10,7 +10,6 @@ const mockedUseApp = vi.mocked(useApp);
 const addCatalogItem = vi.fn();
 const updateCatalogItem = vi.fn();
 const deleteCatalogItem = vi.fn();
-const saveCatalogDefaults = vi.fn();
 const scrollIntoView = vi.fn();
 
 function appState(role: 'owner' | 'member') {
@@ -25,7 +24,6 @@ function appState(role: 'owner' | 'member') {
     addCatalogItem,
     updateCatalogItem,
     deleteCatalogItem,
-    saveCatalogDefaults,
   } as unknown as ReturnType<typeof useApp>;
 }
 
@@ -43,32 +41,13 @@ describe('Quản lý danh mục', () => {
     addCatalogItem.mockResolvedValue(null);
     updateCatalogItem.mockResolvedValue(null);
     deleteCatalogItem.mockResolvedValue(null);
-    saveCatalogDefaults.mockResolvedValue(null);
   });
 
-  it('cho owner đặt bộ danh mục hiện tại làm mặc định cho gia đình mới', async () => {
+  it('không hiển thị nút đặt bộ danh mục làm mặc định', () => {
     mockedUseApp.mockReturnValue(appState('owner'));
     renderCatalogs();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Đặt bộ hiện tại làm mặc định' }));
-    const dialog = await screen.findByRole('alertdialog');
-    expect(dialog).toHaveTextContent('Dùng bộ danh mục này cho gia đình mới?');
-    expect(dialog).toHaveTextContent('7 mapping giao dịch tự động');
-    fireEvent.click(screen.getByRole('button', { name: 'Đặt làm mặc định' }));
-
-    await waitFor(() => expect(saveCatalogDefaults).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole('status')).toHaveTextContent('Đã đặt bộ danh mục hiện tại làm mặc định cho gia đình mới.');
-  });
-
-  it('hiển thị lỗi kết nối khi lời gọi đặt mặc định bị timeout', async () => {
-    mockedUseApp.mockReturnValue(appState('owner'));
-    saveCatalogDefaults.mockRejectedValue(new Error('SUPABASE_REQUEST_TIMEOUT'));
-    renderCatalogs();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Đặt bộ hiện tại làm mặc định' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Đặt làm mặc định' }));
-
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Hệ thống phản hồi quá lâu'));
+    expect(screen.queryByRole('button', { name: 'Đặt bộ hiện tại làm mặc định' })).not.toBeInTheDocument();
   });
 
   it('cho owner thêm danh mục', async () => {
